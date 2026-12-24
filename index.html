@@ -1,0 +1,1497 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>香港離島追船計算計時器</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.15); opacity: 0; }
+      100% { transform: scale(1.15); opacity: 0; }
+    }
+    .live-dot::before {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 9999px;
+      background: currentColor;
+      animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900">
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>
+            <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/>
+            <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/>
+            <path d="M12 10v4"/>
+            <path d="M12 2v3"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">離島追船計時器</h1>
+          <div class="flex items-center gap-2 text-xs text-slate-300">
+            <span id="headerClock" class="tabular-nums font-semibold text-sky-300">--:--:--</span>
+            <span>·</span>
+            <span id="headerDayBadge" class="truncate">載入中</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center bg-slate-800 p-1 rounded-xl shrink-0" aria-label="主要分頁">
+        <button id="tabBtnChaser" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-sky-500 text-white">追船</button>
+        <button id="tabBtnTimetable" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white">全日班次</button>
+
+      </nav>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-xl opacity-0 pointer-events-none transition-opacity duration-200 max-w-[90vw] text-center"></div>
+
+  <main class="max-w-5xl mx-auto px-4 py-5 space-y-5 pb-14">
+
+    <!-- ==================== TAB 1: CHASER ==================== -->
+    <section id="viewChaser" class="space-y-5">
+      <!-- Operator Filter + Favorites -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="operatorPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button type="button" data-op="all" class="op-pill px-3 py-1.5 rounded-full text-xs font-semibold transition bg-slate-900 text-white">全部三間</button>
+            <button type="button" data-op="hkkf" class="op-pill px-3 py-1.5 rounded-full text-xs font-semibold transition bg-slate-100 text-slate-700 hover:bg-slate-200">港九小輪</button>
+            <button type="button" data-op="sunferry" class="op-pill px-3 py-1.5 rounded-full text-xs font-semibold transition bg-slate-100 text-slate-700 hover:bg-slate-200">新渡輪</button>
+            <button type="button" data-op="tsuiwah" class="op-pill px-3 py-1.5 rounded-full text-xs font-semibold transition bg-slate-100 text-slate-700 hover:bg-slate-200">翠華船務</button>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <label for="dayModeSelect" class="text-slate-500 font-medium">日期模式</label>
+            <select id="dayModeSelect" class="bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="auto">自動判斷紅日</option>
+              <option value="mon_fri">平日 (一至五)</option>
+              <option value="sat">星期六</option>
+              <option value="sun_ph">星期日及公眾假期</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Route Cards Strip -->
+        <div id="routeGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+      </div>
+
+      <!-- Main Grid: Hero Countdown + Controls -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left: Hero Countdown Card -->
+        <div class="lg:col-span-7 space-y-4">
+          <div id="heroCard" class="rounded-3xl bg-slate-900 text-white p-5 sm:p-6 shadow-lg relative overflow-hidden">
+            <!-- Top Row: Route + Direction Flip -->
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span id="heroOperatorBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-400/30">港九小輪</span>
+                  <span id="heroEtaBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                    <span class="relative w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span>離線船期模式</span>
+                  </span>
+                  <button id="favToggleBtn" type="button" class="p-1 rounded-lg hover:bg-white/10 transition text-slate-400" title="收藏常用航線" aria-label="收藏常用航線">
+                    <svg id="favIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                    </svg>
+                  </button>
+                </div>
+                <div class="mt-2.5 flex items-center gap-2 text-xl sm:text-2xl font-extrabold tracking-tight">
+                  <span id="heroOrigin" class="truncate">中環 4 號碼頭</span>
+                  <span class="text-sky-400 shrink-0">→</span>
+                  <span id="heroDest" class="truncate">榕樹灣</span>
+                </div>
+                <p id="heroRouteMeta" class="text-xs text-slate-400 mt-1">航程約 27 分鐘 · 2026年4月1日起生效票價</p>
+              </div>
+              <button id="flipDirectionBtn" type="button" class="shrink-0 flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 transition text-xs font-bold border border-white/15">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 3L4 7l4 4"/><path d="M4 7h16"/><path d="M16 21l4-4-4-4"/><path d="M20 17H4"/>
+                </svg>
+                <span>反轉方向</span>
+              </button>
+            </div>
+
+            <!-- Missed Ferry Warning Banner -->
+            <div id="missedBanner" class="hidden mt-4 px-3.5 py-2 rounded-xl bg-rose-500/20 border border-rose-400/30 text-rose-200 text-xs font-medium flex items-center justify-between gap-2">
+              <span id="missedBannerText">上一班 14:30 預計趕唔切入閘，已自動鎖定下一班</span>
+            </div>
+
+            <!-- Status Pill + Giant Countdown -->
+            <div class="mt-5 p-4 sm:p-5 rounded-2xl bg-white/5 border border-white/10">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div id="statusBadge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                  <span>穩陣可上船</span>
+                </div>
+                <div id="vesselTag" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-200">普通渡輪</div>
+              </div>
+
+              <div class="mt-4 grid grid-cols-2 gap-4 items-end">
+                <div>
+                  <div class="text-xs text-slate-400 font-medium">距離關閘倒數</div>
+                  <div id="gateCountdown" class="text-4xl sm:text-5xl font-black tracking-tight tabular-nums text-white mt-1">--:--</div>
+                  <div id="gateExactTime" class="text-xs text-slate-400 mt-1 tabular-nums">預計 --:-- 關閘</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-xs text-slate-400 font-medium">目標班次開出</div>
+                  <div id="targetDepTime" class="text-3xl sm:text-4xl font-extrabold tabular-nums text-sky-300 mt-1">--:--</div>
+                  <div id="walkMarginText" class="text-xs font-semibold text-emerald-300 mt-1 tabular-nums">步行到達尚餘 -- 分鐘</div>
+                </div>
+              </div>
+
+              <!-- Progress Bar -->
+              <div class="mt-4">
+                <div class="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div id="marginBar" class="h-full rounded-full bg-emerald-400 transition-all duration-500" style="width: 65%"></div>
+                </div>
+                <div class="flex justify-between text-[11px] text-slate-400 mt-1.5 tabular-nums">
+                  <span id="barLeftLabel">步行 -- 分 + 關閘緩衝 -- 分</span>
+                  <span id="barRightLabel">總開船倒數 -- 分鐘</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live ETA Box (Option B) -->
+            <div id="liveEtaPanel" class="hidden mt-4 p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="font-bold text-sky-300 shrink-0">實時來船 ETA</span>
+                <span id="liveEtaText" class="text-slate-300 truncate">未設定 Cloudflare Worker，正以靜態船期計算</span>
+              </div>
+              <button id="refreshEtaBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold transition shrink-0">立即更新</button>
+            </div>
+
+            <!-- Bottom Fare Strip -->
+            <div class="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div>
+                  <div class="text-[11px] text-slate-400">此班船費 (<span id="fareDayLabel">平日</span>)</div>
+                  <div id="heroFareDisplay" class="text-lg font-extrabold text-white tabular-nums">$24.90</div>
+                </div>
+                <div id="heroDeluxeFareWrap" class="hidden pl-3 border-l border-white/15">
+                  <div class="text-[11px] text-slate-400">豪華位</div>
+                  <div id="heroDeluxeFare" class="text-sm font-bold text-amber-300 tabular-nums">$26.10</div>
+                </div>
+              </div>
+              <div class="flex items-center bg-slate-800 p-1 rounded-xl text-xs">
+                <button id="fareAdultBtn" type="button" class="px-2.5 py-1 rounded-lg font-semibold bg-sky-500 text-white transition">成人</button>
+                <button id="fareConcBtn" type="button" class="px-2.5 py-1 rounded-lg font-semibold text-slate-300 hover:text-white transition">小童/長者</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Upcoming Departures List -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <h2 class="text-sm font-bold text-slate-900">緊接 5 班船與快慢船對比</h2>
+              <span id="scheduleSourceTag" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">官方 2026 船期</span>
+            </div>
+            <div id="upcomingList" class="divide-y divide-slate-100"></div>
+          </div>
+        </div>
+
+        <!-- Right: Controls & Time Simulator -->
+        <div class="lg:col-span-5 space-y-4">
+          <!-- Walk & Gate Buffer Card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-slate-900">步行與關閘緩衝設定</h2>
+              <span class="text-xs font-semibold text-sky-600 tabular-nums" id="totalNeedLabel">共需 11 分鐘</span>
+            </div>
+
+            <!-- Walk Time -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <label for="walkSlider" class="font-semibold text-slate-700">步行到碼頭時間</label>
+                <span id="walkValLabel" class="font-bold text-slate-900 tabular-nums">8 分鐘</span>
+              </div>
+              <input id="walkSlider" type="range" min="0" max="30" value="8" class="w-full accent-sky-600 cursor-pointer" />
+              <div class="grid grid-cols-4 gap-1.5 pt-1">
+                <button type="button" data-walk="2" class="walk-preset py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition">碼頭 2分</button>
+                <button type="button" data-walk="6" class="walk-preset py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition">IFC 6分</button>
+                <button type="button" data-walk="10" class="walk-preset py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition">港鐵 10分</button>
+                <button type="button" data-walk="15" class="walk-preset py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition">慢步 15分</button>
+              </div>
+            </div>
+
+            <!-- Gate Close Buffer -->
+            <div class="space-y-2 pt-3 border-t border-slate-100">
+              <div class="flex items-center justify-between text-xs">
+                <label for="gateSlider" class="font-semibold text-slate-700">提早關閘緩衝（入閘／拍卡）</label>
+                <span id="gateValLabel" class="font-bold text-slate-900 tabular-nums">3 分鐘</span>
+              </div>
+              <input id="gateSlider" type="range" min="0" max="10" value="3" class="w-full accent-sky-600 cursor-pointer" />
+              <p class="text-[11px] text-slate-500">離島渡輪普遍於開船前 2–3 分鐘關閘，建議至少保留 3 分鐘。</p>
+            </div>
+          </div>
+
+          <!-- Time Simulator Card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-bold text-slate-900">時間模式（支援模擬測試）</h2>
+              <div class="flex items-center bg-slate-100 p-0.5 rounded-lg text-xs">
+                <button id="timeLiveBtn" type="button" class="px-2.5 py-1 rounded-md font-semibold bg-white text-slate-900 shadow-sm transition">即時香港</button>
+                <button id="timeSimBtn" type="button" class="px-2.5 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900 transition">模擬時間</button>
+              </div>
+            </div>
+            <div id="simControls" class="hidden space-y-2.5 pt-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-slate-600 font-medium">模擬現在時間</span>
+                <span id="simTimeLabel" class="font-bold text-sky-700 tabular-nums text-sm">08:20</span>
+              </div>
+              <input id="simSlider" type="range" min="0" max="1439" value="500" class="w-full accent-sky-600 cursor-pointer" />
+              <div class="grid grid-cols-4 gap-1.5">
+                <button type="button" data-sim="495" class="sim-preset py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">08:15</button>
+                <button type="button" data-sim="735" class="sim-preset py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">12:15</button>
+                <button type="button" data-sim="1085" class="sim-preset py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">18:05</button>
+                <button type="button" data-sim="1395" class="sim-preset py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">23:15</button>
+              </div>
+            </div>
+            <p id="liveTimeHint" class="text-[11px] text-slate-500">正同步香港時間 (UTC+8) 並自動比對 2026–2027 政府憲報公眾假期。</p>
+          </div>
+
+          <!-- Route Fare Summary Card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-3">
+            <h2 class="text-sm font-bold text-slate-900">航線收費速查（2026 最新）</h2>
+            <div id="fareTableContainer" class="text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: FULL TIMETABLE ==================== -->
+    <section id="viewTimetable" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="ttTitle" class="text-base font-bold text-slate-900">中環 4 號碼頭 → 榕樹灣 全日班次</h2>
+            <p id="ttSubtitle" class="text-xs text-slate-500 mt-0.5">灰字為已開出班次，藍框為目標追船班次</p>
+          </div>
+          <button id="ttFlipBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">反轉方向</button>
+        </div>
+        <div id="ttGrid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ==================== 1. VERIFIED HK PUBLIC HOLIDAYS (2026-2027, GovHK) ====================
+    const HK_PUBLIC_HOLIDAYS = new Set([
+      // 2026
+      '2026-01-01','2026-02-17','2026-02-18','2026-02-19',
+      '2026-04-03','2026-04-04','2026-04-06','2026-04-07',
+      '2026-05-01','2026-05-25','2026-06-19','2026-07-01',
+      '2026-09-26','2026-10-01','2026-10-19','2026-12-25','2026-12-26',
+      // 2027
+      '2027-01-01','2027-02-06','2027-02-08','2027-02-09',
+      '2027-03-26','2027-03-27','2027-03-29','2027-04-05',
+      '2027-05-01','2027-05-13','2027-06-09','2027-07-01',
+      '2027-09-16','2027-10-01','2027-10-08','2027-12-25','2027-12-27'
+    ]);
+
+    // ==================== 2. GROUNDED FERRY DATASET (2026/04/01 FARES) ====================
+    let FERRY_ROUTES = [
+      {
+        id: 'hkkf-ysw',
+        operator: 'hkkf',
+        operatorName: '港九小輪',
+        etaSupport: true,
+        etaConfig: { provider: 'hkkf', routeId: 2 },
+        outbound: { origin: '中環 4 號碼頭', dest: '榕樹灣', apiDir: 'outbound' },
+        inbound: { origin: '榕樹灣', dest: '中環 4 號碼頭', apiDir: 'inbound' },
+        durationMin: 27,
+        scheduleBadge: '官方 2026 完整船期',
+        fares: {
+          mon_sat: { ordinary: { adult: 24.9, conc: 12.4 } },
+          sun_ph:  { ordinary: { adult: 34.7, conc: 17.3 } }
+        },
+        schedules: {
+          outbound: {
+            mon_fri: [
+              {t:'06:30',v:'ordinary'},{t:'07:00',v:'ordinary'},{t:'07:30',v:'ordinary'},{t:'07:50',v:'ordinary'},
+              {t:'08:10',v:'ordinary'},{t:'08:30',v:'ordinary'},{t:'08:50',v:'ordinary'},{t:'09:10',v:'ordinary'},
+              {t:'09:30',v:'ordinary'},{t:'10:10',v:'ordinary'},{t:'11:00',v:'ordinary'},{t:'12:00',v:'ordinary'},
+              {t:'13:00',v:'ordinary'},{t:'13:45',v:'ordinary'},{t:'14:30',v:'ordinary'},{t:'15:15',v:'ordinary'},
+              {t:'15:50',v:'ordinary'},{t:'16:30',v:'ordinary'},{t:'17:20',v:'ordinary'},{t:'17:40',v:'ordinary'},
+              {t:'18:00',v:'ordinary'},{t:'18:20',v:'ordinary'},{t:'18:40',v:'ordinary'},{t:'19:00',v:'ordinary'},
+              {t:'19:30',v:'ordinary'},{t:'20:00',v:'ordinary'},{t:'20:30',v:'ordinary'},{t:'21:00',v:'ordinary'},
+              {t:'21:30',v:'ordinary'},{t:'22:30',v:'ordinary'},{t:'23:30',v:'ordinary'},{t:'24:30',v:'ordinary',note:'翌日 00:30 尾班'}
+            ],
+            sat: [
+              {t:'02:30',v:'ordinary'},{t:'06:30',v:'ordinary'},{t:'07:00',v:'ordinary'},{t:'07:30',v:'ordinary'},
+              {t:'07:50',v:'ordinary'},{t:'08:10',v:'ordinary'},{t:'08:30',v:'ordinary'},{t:'08:50',v:'ordinary'},
+              {t:'09:10',v:'ordinary'},{t:'09:30',v:'ordinary'},{t:'10:10',v:'ordinary'},{t:'11:00',v:'ordinary'},
+              {t:'12:00',v:'ordinary'},{t:'13:00',v:'ordinary'},{t:'13:45',v:'ordinary'},{t:'14:30',v:'ordinary'},
+              {t:'15:15',v:'ordinary'},{t:'15:50',v:'ordinary'},{t:'16:30',v:'ordinary'},{t:'17:20',v:'ordinary'},
+              {t:'17:40',v:'ordinary'},{t:'18:00',v:'ordinary'},{t:'18:20',v:'ordinary'},{t:'18:40',v:'ordinary'},
+              {t:'19:00',v:'ordinary'},{t:'19:30',v:'ordinary'},{t:'20:00',v:'ordinary'},{t:'20:30',v:'ordinary'},
+              {t:'21:00',v:'ordinary'},{t:'21:30',v:'ordinary'},{t:'22:30',v:'ordinary'},{t:'23:30',v:'ordinary'},
+              {t:'24:30',v:'ordinary',note:'翌日 00:30 尾班'}
+            ],
+            sun_ph: [
+              {t:'02:30',v:'ordinary'},{t:'07:30',v:'ordinary'},{t:'08:00',v:'ordinary'},{t:'08:30',v:'ordinary'},
+              {t:'09:00',v:'ordinary'},{t:'09:30',v:'ordinary'},{t:'10:00',v:'ordinary'},{t:'10:30',v:'ordinary'},
+              {t:'11:00',v:'ordinary'},{t:'11:30',v:'ordinary'},{t:'12:00',v:'ordinary'},{t:'12:30',v:'ordinary'},
+              {t:'13:00',v:'ordinary'},{t:'13:30',v:'ordinary'},{t:'14:00',v:'ordinary'},{t:'14:30',v:'ordinary'},
+              {t:'15:00',v:'ordinary'},{t:'16:00',v:'ordinary'},{t:'16:30',v:'ordinary'},{t:'17:00',v:'ordinary'},
+              {t:'17:30',v:'ordinary'},{t:'18:00',v:'ordinary'},{t:'18:30',v:'ordinary'},{t:'19:00',v:'ordinary'},
+              {t:'19:30',v:'ordinary'},{t:'20:00',v:'ordinary'},{t:'20:30',v:'ordinary'},{t:'21:30',v:'ordinary'},
+              {t:'22:30',v:'ordinary'},{t:'23:30',v:'ordinary'},{t:'24:30',v:'ordinary',note:'翌日 00:30 尾班'}
+            ]
+          },
+          inbound: {
+            mon_fri: [
+              {t:'05:30',v:'ordinary'},{t:'06:20',v:'ordinary'},{t:'06:40',v:'ordinary'},{t:'07:00',v:'ordinary'},
+              {t:'07:20',v:'ordinary'},{t:'07:40',v:'ordinary'},{t:'08:00',v:'ordinary'},{t:'08:20',v:'ordinary'},
+              {t:'08:40',v:'ordinary'},{t:'09:00',v:'ordinary'},{t:'09:20',v:'ordinary'},{t:'09:40',v:'ordinary'},
+              {t:'10:30',v:'ordinary'},{t:'11:20',v:'ordinary'},{t:'12:00',v:'ordinary'},{t:'13:00',v:'ordinary'},
+              {t:'13:45',v:'ordinary'},{t:'14:30',v:'ordinary'},{t:'15:15',v:'ordinary'},{t:'16:00',v:'ordinary'},
+              {t:'16:30',v:'ordinary'},{t:'17:15',v:'ordinary'},{t:'17:50',v:'ordinary'},{t:'18:10',v:'ordinary'},
+              {t:'18:30',v:'ordinary'},{t:'18:50',v:'ordinary'},{t:'19:20',v:'ordinary'},{t:'20:00',v:'ordinary'},
+              {t:'20:30',v:'ordinary'},{t:'21:30',v:'ordinary'},{t:'22:30',v:'ordinary'},{t:'23:30',v:'ordinary',note:'尾班船'}
+            ],
+            sat: [
+              {t:'05:30',v:'ordinary'},{t:'06:20',v:'ordinary'},{t:'06:40',v:'ordinary'},{t:'07:00',v:'ordinary'},
+              {t:'07:20',v:'ordinary'},{t:'07:40',v:'ordinary'},{t:'08:00',v:'ordinary'},{t:'08:20',v:'ordinary'},
+              {t:'08:40',v:'ordinary'},{t:'09:00',v:'ordinary'},{t:'09:20',v:'ordinary'},{t:'09:40',v:'ordinary'},
+              {t:'10:30',v:'ordinary'},{t:'11:20',v:'ordinary'},{t:'12:00',v:'ordinary'},{t:'13:00',v:'ordinary'},
+              {t:'13:45',v:'ordinary'},{t:'14:30',v:'ordinary'},{t:'15:15',v:'ordinary'},{t:'16:00',v:'ordinary'},
+              {t:'16:30',v:'ordinary'},{t:'17:15',v:'ordinary'},{t:'17:50',v:'ordinary'},{t:'18:10',v:'ordinary'},
+              {t:'18:30',v:'ordinary'},{t:'18:50',v:'ordinary'},{t:'19:20',v:'ordinary'},{t:'20:00',v:'ordinary'},
+              {t:'20:30',v:'ordinary'},{t:'21:30',v:'ordinary'},{t:'22:30',v:'ordinary'},{t:'23:30',v:'ordinary',note:'尾班船'}
+            ],
+            sun_ph: [
+              {t:'05:30',v:'ordinary'},{t:'06:40',v:'ordinary'},{t:'07:30',v:'ordinary'},{t:'08:00',v:'ordinary'},
+              {t:'08:30',v:'ordinary'},{t:'09:00',v:'ordinary'},{t:'09:30',v:'ordinary'},{t:'10:00',v:'ordinary'},
+              {t:'10:30',v:'ordinary'},{t:'11:00',v:'ordinary'},{t:'11:30',v:'ordinary'},{t:'12:00',v:'ordinary'},
+              {t:'12:30',v:'ordinary'},{t:'13:00',v:'ordinary'},{t:'13:30',v:'ordinary'},{t:'14:00',v:'ordinary'},
+              {t:'14:30',v:'ordinary'},{t:'15:30',v:'ordinary'},{t:'16:00',v:'ordinary'},{t:'16:30',v:'ordinary'},
+              {t:'17:00',v:'ordinary'},{t:'17:30',v:'ordinary'},{t:'18:00',v:'ordinary'},{t:'18:30',v:'ordinary'},
+              {t:'19:00',v:'ordinary'},{t:'19:30',v:'ordinary'},{t:'20:00',v:'ordinary'},{t:'20:30',v:'ordinary'},
+              {t:'21:30',v:'ordinary'},{t:'22:30',v:'ordinary'},{t:'23:30',v:'ordinary',note:'尾班船'}
+            ]
+          }
+        }
+      },
+      {
+        id: 'hkkf-skw',
+        operator: 'hkkf',
+        operatorName: '港九小輪',
+        etaSupport: true,
+        etaConfig: { provider: 'hkkf', routeId: 1 },
+        outbound: { origin: '中環 4 號碼頭', dest: '索罟灣', apiDir: 'outbound' },
+        inbound: { origin: '索罟灣', dest: '中環 4 號碼頭', apiDir: 'inbound' },
+        durationMin: 35,
+        scheduleBadge: '官方 2026 完整船期',
+        fares: {
+          mon_sat: { ordinary: { adult: 30.9, conc: 15.4 } },
+          sun_ph:  { ordinary: { adult: 43.5, conc: 21.7 } }
+        },
+        schedules: {
+          outbound: {
+            mon_fri: [
+              {t:'07:20',v:'ordinary'},{t:'08:35',v:'ordinary'},{t:'10:20',v:'ordinary'},{t:'11:50',v:'ordinary'},
+              {t:'13:50',v:'ordinary'},{t:'15:20',v:'ordinary'},{t:'16:50',v:'ordinary'},{t:'18:45',v:'ordinary'},
+              {t:'20:20',v:'ordinary'},{t:'21:50',v:'ordinary'},{t:'23:30',v:'ordinary',note:'尾班船'}
+            ],
+            sat: [
+              {t:'07:20',v:'ordinary'},{t:'08:35',v:'ordinary'},{t:'10:20',v:'ordinary'},{t:'11:50',v:'ordinary'},
+              {t:'13:50',v:'ordinary'},{t:'15:20',v:'ordinary'},{t:'16:50',v:'ordinary'},{t:'18:45',v:'ordinary'},
+              {t:'20:20',v:'ordinary'},{t:'21:50',v:'ordinary'},{t:'23:30',v:'ordinary',note:'尾班船'}
+            ],
+            sun_ph: [
+              {t:'07:20',v:'ordinary'},{t:'08:35',v:'ordinary'},{t:'10:20',v:'ordinary'},{t:'11:50',v:'ordinary'},
+              {t:'12:50',v:'ordinary',note:'假日加開'},{t:'13:50',v:'ordinary'},{t:'14:35',v:'ordinary',note:'假日加開'},
+              {t:'15:20',v:'ordinary'},{t:'16:05',v:'ordinary',note:'假日加開'},{t:'16:50',v:'ordinary'},
+              {t:'17:35',v:'ordinary',note:'假日加開'},{t:'18:45',v:'ordinary'},{t:'19:20',v:'ordinary',note:'假日加開'},
+              {t:'20:20',v:'ordinary'},{t:'21:50',v:'ordinary'},{t:'23:30',v:'ordinary',note:'尾班船'}
+            ]
+          },
+          inbound: {
+            mon_fri: [
+              {t:'06:40',v:'ordinary'},{t:'08:00',v:'ordinary'},{t:'09:35',v:'ordinary'},{t:'11:05',v:'ordinary'},
+              {t:'12:40',v:'ordinary'},{t:'14:35',v:'ordinary'},{t:'16:05',v:'ordinary'},{t:'17:35',v:'ordinary'},
+              {t:'19:35',v:'ordinary'},{t:'21:05',v:'ordinary'},{t:'22:40',v:'ordinary',note:'尾班船'}
+            ],
+            sat: [
+              {t:'06:40',v:'ordinary'},{t:'08:00',v:'ordinary'},{t:'09:35',v:'ordinary'},{t:'11:05',v:'ordinary'},
+              {t:'12:40',v:'ordinary'},{t:'14:35',v:'ordinary'},{t:'16:05',v:'ordinary'},{t:'17:35',v:'ordinary'},
+              {t:'19:35',v:'ordinary'},{t:'21:05',v:'ordinary'},{t:'22:40',v:'ordinary',note:'尾班船'}
+            ],
+            sun_ph: [
+              {t:'06:40',v:'ordinary'},{t:'08:00',v:'ordinary'},{t:'09:35',v:'ordinary'},{t:'11:05',v:'ordinary'},
+              {t:'12:40',v:'ordinary'},{t:'13:50',v:'ordinary',note:'假日加開'},{t:'14:35',v:'ordinary'},
+              {t:'15:20',v:'ordinary',note:'假日加開'},{t:'16:05',v:'ordinary'},{t:'16:50',v:'ordinary',note:'假日加開'},
+              {t:'17:35',v:'ordinary'},{t:'18:35',v:'ordinary',note:'假日加開'},{t:'19:35',v:'ordinary'},
+              {t:'20:20',v:'ordinary',note:'假日加開'},{t:'21:05',v:'ordinary'},{t:'22:40',v:'ordinary',note:'尾班船'}
+            ]
+          }
+        }
+      },
+      {
+        id: 'hkkf-pc',
+        operator: 'hkkf',
+        operatorName: '港九小輪',
+        etaSupport: true,
+        etaConfig: { provider: 'hkkf', routeId: 3 },
+        outbound: { origin: '中環 6 號碼頭', dest: '坪洲', apiDir: 'outbound' },
+        inbound: { origin: '坪洲', dest: '中環 6 號碼頭', apiDir: 'inbound' },
+        durationMin: 25,
+        scheduleBadge: '2026 票價 · 可匯入完整 CSV',
+        fares: {
+          mon_sat: { fast: { adult: 31.9, conc: 15.9 } },
+          sun_ph:  { fast: { adult: 46.6, conc: 23.3 } }
+        },
+        schedules: {
+          outbound: {
+            mon_fri: [
+              {t:'07:00',v:'fast'},{t:'07:45',v:'fast'},{t:'08:30',v:'fast'},{t:'09:15',v:'fast'},
+              {t:'10:00',v:'fast'},{t:'10:45',v:'fast'},{t:'11:30',v:'fast'},{t:'12:15',v:'fast'},
+              {t:'13:00',v:'fast'},{t:'13:45',v:'fast'},{t:'14:30',v:'fast'},{t:'15:15',v:'fast'},
+              {t:'16:00',v:'fast'},{t:'16:45',v:'fast'},{t:'17:30',v:'fast'},{t:'18:15',v:'fast'},
+              {t:'19:00',v:'fast'},{t:'19:45',v:'fast'},{t:'20:30',v:'fast'},{t:'21:15',v:'fast'},
+              {t:'22:00',v:'fast'},{t:'22:45',v:'fast'},{t:'23:30',v:'fast'}
+            ],
+            sat: [
+              {t:'07:00',v:'fast'},{t:'07:45',v:'fast'},{t:'08:30',v:'fast'},{t:'09:15',v:'fast'},
+              {t:'10:00',v:'fast'},{t:'10:45',v:'fast'},{t:'11:30',v:'fast'},{t:'12:15',v:'fast'},
+              {t:'13:00',v:'fast'},{t:'13:45',v:'fast'},{t:'14:30',v:'fast'},{t:'15:15',v:'fast'},
+              {t:'16:00',v:'fast'},{t:'16:45',v:'fast'},{t:'17:30',v:'fast'},{t:'18:15',v:'fast'},
+              {t:'19:00',v:'fast'},{t:'19:45',v:'fast'},{t:'20:30',v:'fast'},{t:'21:15',v:'fast'},
+              {t:'22:00',v:'fast'},{t:'22:45',v:'fast'},{t:'23:30',v:'fast'}
+            ],
+            sun_ph: [
+              {t:'07:45',v:'fast'},{t:'08:30',v:'fast'},{t:'09:15',v:'fast'},{t:'10:00',v:'fast'},
+              {t:'10:45',v:'fast'},{t:'11:30',v:'fast'},{t:'12:15',v:'fast'},{t:'13:00',v:'fast'},
+              {t:'13:45',v:'fast'},{t:'14:30',v:'fast'},{t:'15:15',v:'fast'},{t:'16:00',v:'fast'},
+              {t:'16:45',v:'fast'},{t:'17:30',v:'fast'},{t:'18:15',v:'fast'},{t:'19:00',v:'fast'},
+              {t:'19:45',v:'fast'},{t:'20:30',v:'fast'},{t:'21:15',v:'fast'},{t:'22:00',v:'fast'},
+              {t:'22:45',v:'fast'},{t:'23:30',v:'fast'}
+            ]
+          },
+          inbound: {
+            mon_fri: [
+              {t:'06:20',v:'fast'},{t:'07:00',v:'fast'},{t:'07:45',v:'fast'},{t:'08:30',v:'fast'},
+              {t:'09:15',v:'fast'},{t:'10:00',v:'fast'},{t:'10:45',v:'fast'},{t:'11:30',v:'fast'},
+              {t:'12:15',v:'fast'},{t:'13:00',v:'fast'},{t:'13:45',v:'fast'},{t:'14:30',v:'fast'},
+              {t:'15:15',v:'fast'},{t:'16:00',v:'fast'},{t:'16:45',v:'fast'},{t:'17:30',v:'fast'},
+              {t:'18:15',v:'fast'},{t:'19:00',v:'fast'},{t:'19:45',v:'fast'},{t:'20:30',v:'fast'},
+              {t:'21:15',v:'fast'},{t:'22:00',v:'fast'},{t:'22:45',v:'fast'}
+            ],
+            sat: [
+              {t:'06:20',v:'fast'},{t:'07:00',v:'fast'},{t:'07:45',v:'fast'},{t:'08:30',v:'fast'},
+              {t:'09:15',v:'fast'},{t:'10:00',v:'fast'},{t:'10:45',v:'fast'},{t:'11:30',v:'fast'},
+              {t:'12:15',v:'fast'},{t:'13:00',v:'fast'},{t:'13:45',v:'fast'},{t:'14:30',v:'fast'},
+              {t:'15:15',v:'fast'},{t:'16:00',v:'fast'},{t:'16:45',v:'fast'},{t:'17:30',v:'fast'},
+              {t:'18:15',v:'fast'},{t:'19:00',v:'fast'},{t:'19:45',v:'fast'},{t:'20:30',v:'fast'},
+              {t:'21:15',v:'fast'},{t:'22:00',v:'fast'},{t:'22:45',v:'fast'}
+            ],
+            sun_ph: [
+              {t:'07:00',v:'fast'},{t:'07:45',v:'fast'},{t:'08:30',v:'fast'},{t:'09:15',v:'fast'},
+              {t:'10:00',v:'fast'},{t:'10:45',v:'fast'},{t:'11:30',v:'fast'},{t:'12:15',v:'fast'},
+              {t:'13:00',v:'fast'},{t:'13:45',v:'fast'},{t:'14:30',v:'fast'},{t:'15:15',v:'fast'},
+              {t:'16:00',v:'fast'},{t:'16:45',v:'fast'},{t:'17:30',v:'fast'},{t:'18:15',v:'fast'},
+              {t:'19:00',v:'fast'},{t:'19:45',v:'fast'},{t:'20:30',v:'fast'},{t:'21:15',v:'fast'},
+              {t:'22:00',v:'fast'},{t:'22:45',v:'fast'}
+            ]
+          }
+        }
+      },
+      {
+        id: 'sf-cc',
+        operator: 'sunferry',
+        operatorName: '新渡輪',
+        etaSupport: true,
+        etaConfig: { provider: 'sunferry', routeCode: 'CC' },
+        outbound: { origin: '中環 5 號碼頭', dest: '長洲', apiDir: 'outbound' },
+        inbound: { origin: '長洲', dest: '中環 5 號碼頭', apiDir: 'inbound' },
+        durationMin: 40,
+        scheduleBadge: '2026 票價 · 快慢船對比',
+        fares: {
+          mon_sat: {
+            ordinary: { adult: 16.7, conc: 8.3, deluxeAdult: 26.1, deluxeConc: 13.0 },
+            fast:     { adult: 32.9, conc: 16.4 }
+          },
+          sun_ph: {
+            ordinary: { adult: 24.8, conc: 12.4, deluxeAdult: 38.0, deluxeConc: 19.0 },
+            fast:     { adult: 47.6, conc: 23.8 }
+          }
+        },
+        schedules: {
+          outbound: {
+            mon_fri: [
+              {t:'06:15',v:'ordinary'},{t:'07:00',v:'fast'},{t:'07:30',v:'ordinary'},{t:'08:00',v:'fast'},
+              {t:'08:30',v:'ordinary'},{t:'09:15',v:'fast'},{t:'09:45',v:'ordinary'},{t:'10:15',v:'fast'},
+              {t:'10:45',v:'ordinary'},{t:'11:15',v:'fast'},{t:'11:45',v:'ordinary'},{t:'12:15',v:'fast'},
+              {t:'12:45',v:'ordinary'},{t:'13:15',v:'fast'},{t:'13:45',v:'ordinary'},{t:'14:15',v:'fast'},
+              {t:'14:45',v:'ordinary'},{t:'15:15',v:'fast'},{t:'15:45',v:'ordinary'},{t:'16:15',v:'fast'},
+              {t:'16:45',v:'ordinary'},{t:'17:15',v:'fast'},{t:'17:45',v:'ordinary'},{t:'18:15',v:'fast'},
+              {t:'18:45',v:'ordinary'},{t:'19:15',v:'fast'},{t:'19:45',v:'ordinary'},{t:'20:15',v:'fast'},
+              {t:'20:45',v:'ordinary'},{t:'21:15',v:'fast'},{t:'21:45',v:'ordinary'},{t:'22:15',v:'fast'},
+              {t:'22:45',v:'ordinary'},{t:'23:15',v:'fast'},{t:'23:45',v:'ordinary'}
+            ],
+            sat: [
+              {t:'06:15',v:'ordinary'},{t:'07:00',v:'fast'},{t:'07:30',v:'ordinary'},{t:'08:00',v:'fast'},
+              {t:'08:30',v:'ordinary'},{t:'09:00',v:'fast'},{t:'09:30',v:'ordinary'},{t:'10:00',v:'fast'},
+              {t:'10:30',v:'ordinary'},{t:'11:00',v:'fast'},{t:'11:30',v:'ordinary'},{t:'12:00',v:'fast'},
+              {t:'12:30',v:'ordinary'},{t:'13:00',v:'fast'},{t:'13:30',v:'ordinary'},{t:'14:00',v:'fast'},
+              {t:'14:30',v:'ordinary'},{t:'15:00',v:'fast'},{t:'15:30',v:'ordinary'},{t:'16:00',v:'fast'},
+              {t:'16:30',v:'ordinary'},{t:'17:00',v:'fast'},{t:'17:30',v:'ordinary'},{t:'18:00',v:'fast'},
+              {t:'18:30',v:'ordinary'},{t:'19:00',v:'fast'},{t:'19:30',v:'ordinary'},{t:'20:00',v:'fast'},
+              {t:'20:45',v:'ordinary'},{t:'21:15',v:'fast'},{t:'21:45',v:'ordinary'},{t:'22:15',v:'fast'},
+              {t:'22:45',v:'ordinary'},{t:'23:15',v:'fast'},{t:'23:45',v:'ordinary'}
+            ],
+            sun_ph: [
+              {t:'06:15',v:'ordinary'},{t:'07:00',v:'fast'},{t:'07:30',v:'ordinary'},{t:'08:00',v:'fast'},
+              {t:'08:30',v:'ordinary'},{t:'09:00',v:'fast'},{t:'09:30',v:'ordinary'},{t:'10:00',v:'fast'},
+              {t:'10:30',v:'ordinary'},{t:'11:00',v:'fast'},{t:'11:30',v:'ordinary'},{t:'12:00',v:'fast'},
+              {t:'12:30',v:'ordinary'},{t:'13:00',v:'fast'},{t:'13:30',v:'ordinary'},{t:'14:00',v:'fast'},
+              {t:'14:30',v:'ordinary'},{t:'15:00',v:'fast'},{t:'15:30',v:'ordinary'},{t:'16:00',v:'fast'},
+              {t:'16:30',v:'ordinary'},{t:'17:00',v:'fast'},{t:'17:30',v:'ordinary'},{t:'18:00',v:'fast'},
+              {t:'18:30',v:'ordinary'},{t:'19:00',v:'fast'},{t:'19:30',v:'ordinary'},{t:'20:00',v:'fast'},
+              {t:'20:45',v:'ordinary'},{t:'21:15',v:'fast'},{t:'21:45',v:'ordinary'},{t:'22:15',v:'fast'},
+              {t:'22:45',v:'ordinary'},{t:'23:15',v:'fast'},{t:'23:45',v:'ordinary'}
+            ]
+          },
+          inbound: {
+            mon_fri: [
+              {t:'05:10',v:'ordinary'},{t:'06:00',v:'fast'},{t:'06:40',v:'ordinary'},{t:'07:10',v:'fast'},
+              {t:'07:40',v:'ordinary'},{t:'08:00',v:'fast'},{t:'08:40',v:'ordinary'},{t:'09:15',v:'fast'},
+              {t:'09:45',v:'ordinary'},{t:'10:15',v:'fast'},{t:'10:45',v:'ordinary'},{t:'11:15',v:'fast'},
+              {t:'11:45',v:'ordinary'},{t:'12:15',v:'fast'},{t:'12:45',v:'ordinary'},{t:'13:15',v:'fast'},
+              {t:'13:45',v:'ordinary'},{t:'14:15',v:'fast'},{t:'14:45',v:'ordinary'},{t:'15:15',v:'fast'},
+              {t:'15:45',v:'ordinary'},{t:'16:15',v:'fast'},{t:'16:45',v:'ordinary'},{t:'17:15',v:'fast'},
+              {t:'17:45',v:'ordinary'},{t:'18:15',v:'fast'},{t:'18:45',v:'ordinary'},{t:'19:15',v:'fast'},
+              {t:'19:45',v:'ordinary'},{t:'20:15',v:'fast'},{t:'20:45',v:'ordinary'},{t:'21:15',v:'fast'},
+              {t:'21:45',v:'ordinary'},{t:'22:15',v:'fast'},{t:'22:45',v:'ordinary'},{t:'23:45',v:'ordinary'}
+            ],
+            sat: [
+              {t:'05:10',v:'ordinary'},{t:'06:00',v:'fast'},{t:'06:40',v:'ordinary'},{t:'07:10',v:'fast'},
+              {t:'07:40',v:'ordinary'},{t:'08:15',v:'fast'},{t:'08:45',v:'ordinary'},{t:'09:15',v:'fast'},
+              {t:'09:45',v:'ordinary'},{t:'10:15',v:'fast'},{t:'10:45',v:'ordinary'},{t:'11:15',v:'fast'},
+              {t:'11:45',v:'ordinary'},{t:'12:15',v:'fast'},{t:'12:45',v:'ordinary'},{t:'13:15',v:'fast'},
+              {t:'13:45',v:'ordinary'},{t:'14:15',v:'fast'},{t:'14:45',v:'ordinary'},{t:'15:15',v:'fast'},
+              {t:'15:45',v:'ordinary'},{t:'16:15',v:'fast'},{t:'16:45',v:'ordinary'},{t:'17:15',v:'fast'},
+              {t:'17:45',v:'ordinary'},{t:'18:15',v:'fast'},{t:'18:45',v:'ordinary'},{t:'19:15',v:'fast'},
+              {t:'19:45',v:'ordinary'},{t:'20:15',v:'fast'},{t:'20:45',v:'ordinary'},{t:'21:15',v:'fast'},
+              {t:'21:45',v:'ordinary'},{t:'22:15',v:'fast'},{t:'22:45',v:'ordinary'},{t:'23:45',v:'ordinary'}
+            ],
+            sun_ph: [
+              {t:'05:10',v:'ordinary'},{t:'06:00',v:'fast'},{t:'06:40',v:'ordinary'},{t:'07:15',v:'fast'},
+              {t:'07:45',v:'ordinary'},{t:'08:15',v:'fast'},{t:'08:45',v:'ordinary'},{t:'09:15',v:'fast'},
+              {t:'09:45',v:'ordinary'},{t:'10:15',v:'fast'},{t:'10:45',v:'ordinary'},{t:'11:15',v:'fast'},
+              {t:'11:45',v:'ordinary'},{t:'12:15',v:'fast'},{t:'12:45',v:'ordinary'},{t:'13:15',v:'fast'},
+              {t:'13:45',v:'ordinary'},{t:'14:15',v:'fast'},{t:'14:45',v:'ordinary'},{t:'15:15',v:'fast'},
+              {t:'15:45',v:'ordinary'},{t:'16:15',v:'fast'},{t:'16:45',v:'ordinary'},{t:'17:15',v:'fast'},
+              {t:'17:45',v:'ordinary'},{t:'18:15',v:'fast'},{t:'18:45',v:'ordinary'},{t:'19:15',v:'fast'},
+              {t:'19:45',v:'ordinary'},{t:'20:15',v:'fast'},{t:'20:45',v:'ordinary'},{t:'21:15',v:'fast'},
+              {t:'21:45',v:'ordinary'},{t:'22:15',v:'fast'},{t:'22:45',v:'ordinary'},{t:'23:45',v:'ordinary'}
+            ]
+          }
+        }
+      },
+      {
+        id: 'sf-mw',
+        operator: 'sunferry',
+        operatorName: '新渡輪',
+        etaSupport: true,
+        etaConfig: { provider: 'sunferry', routeCode: 'MW' },
+        outbound: { origin: '中環 6 號碼頭', dest: '梅窩', apiDir: 'outbound' },
+        inbound: { origin: '梅窩', dest: '中環 6 號碼頭', apiDir: 'inbound' },
+        durationMin: 38,
+        scheduleBadge: '2026 票價 · 高速船示範班次',
+        fares: {
+          mon_sat: { fast: { adult: 33.5, conc: 16.7 } },
+          sun_ph:  { fast: { adult: 48.5, conc: 24.2 } }
+        },
+        schedules: {
+          outbound: {
+            mon_fri: [
+              {t:'07:10',v:'fast'},{t:'08:00',v:'fast'},{t:'08:40',v:'fast'},{t:'09:20',v:'fast'},
+              {t:'10:00',v:'fast'},{t:'10:40',v:'fast'},{t:'11:20',v:'fast'},{t:'12:00',v:'fast'},
+              {t:'12:40',v:'fast'},{t:'13:20',v:'fast'},{t:'14:00',v:'fast'},{t:'14:40',v:'fast'},
+              {t:'15:20',v:'fast'},{t:'16:00',v:'fast'},{t:'16:40',v:'fast'},{t:'17:20',v:'fast'},
+              {t:'18:00',v:'fast'},{t:'18:40',v:'fast'},{t:'19:20',v:'fast'},{t:'20:00',v:'fast'},
+              {t:'21:00',v:'fast'},{t:'22:00',v:'fast'},{t:'23:00',v:'fast'}
+            ],
+            sat: [
+              {t:'07:10',v:'fast'},{t:'08:00',v:'fast'},{t:'08:40',v:'fast'},{t:'09:20',v:'fast'},
+              {t:'10:00',v:'fast'},{t:'10:40',v:'fast'},{t:'11:20',v:'fast'},{t:'12:00',v:'fast'},
+              {t:'12:40',v:'fast'},{t:'13:20',v:'fast'},{t:'14:00',v:'fast'},{t:'14:40',v:'fast'},
+              {t:'15:20',v:'fast'},{t:'16:00',v:'fast'},{t:'16:40',v:'fast'},{t:'17:20',v:'fast'},
+              {t:'18:00',v:'fast'},{t:'18:40',v:'fast'},{t:'19:20',v:'fast'},{t:'20:00',v:'fast'},
+              {t:'21:00',v:'fast'},{t:'22:00',v:'fast'},{t:'23:00',v:'fast'}
+            ],
+            sun_ph: [
+              {t:'07:10',v:'fast'},{t:'08:00',v:'fast'},{t:'08:40',v:'fast'},{t:'09:20',v:'fast'},
+              {t:'10:00',v:'fast'},{t:'10:40',v:'fast'},{t:'11:20',v:'fast'},{t:'12:00',v:'fast'},
+              {t:'12:40',v:'fast'},{t:'13:20',v:'fast'},{t:'14:00',v:'fast'},{t:'14:40',v:'fast'},
+              {t:'15:20',v:'fast'},{t:'16:00',v:'fast'},{t:'16:40',v:'fast'},{t:'17:20',v:'fast'},
+              {t:'18:00',v:'fast'},{t:'18:40',v:'fast'},{t:'19:20',v:'fast'},{t:'20:00',v:'fast'},
+              {t:'21:00',v:'fast'},{t:'22:00',v:'fast'},{t:'23:00',v:'fast'}
+            ]
+          },
+          inbound: {
+            mon_fri: [
+              {t:'06:30',v:'fast'},{t:'07:10',v:'fast'},{t:'07:50',v:'fast'},{t:'08:30',v:'fast'},
+              {t:'09:10',v:'fast'},{t:'10:00',v:'fast'},{t:'10:40',v:'fast'},{t:'11:20',v:'fast'},
+              {t:'12:00',v:'fast'},{t:'12:40',v:'fast'},{t:'13:20',v:'fast'},{t:'14:00',v:'fast'},
+              {t:'14:40',v:'fast'},{t:'15:20',v:'fast'},{t:'16:00',v:'fast'},{t:'16:40',v:'fast'},
+              {t:'17:20',v:'fast'},{t:'18:00',v:'fast'},{t:'18:40',v:'fast'},{t:'19:20',v:'fast'},
+              {t:'20:10',v:'fast'},{t:'21:10',v:'fast'},{t:'22:10',v:'fast'}
+            ],
+            sat: [
+              {t:'06:30',v:'fast'},{t:'07:10',v:'fast'},{t:'07:50',v:'fast'},{t:'08:30',v:'fast'},
+              {t:'09:10',v:'fast'},{t:'10:00',v:'fast'},{t:'10:40',v:'fast'},{t:'11:20',v:'fast'},
+              {t:'12:00',v:'fast'},{t:'12:40',v:'fast'},{t:'13:20',v:'fast'},{t:'14:00',v:'fast'},
+              {t:'14:40',v:'fast'},{t:'15:20',v:'fast'},{t:'16:00',v:'fast'},{t:'16:40',v:'fast'},
+              {t:'17:20',v:'fast'},{t:'18:00',v:'fast'},{t:'18:40',v:'fast'},{t:'19:20',v:'fast'},
+              {t:'20:10',v:'fast'},{t:'21:10',v:'fast'},{t:'22:10',v:'fast'}
+            ],
+            sun_ph: [
+              {t:'06:30',v:'fast'},{t:'07:10',v:'fast'},{t:'07:50',v:'fast'},{t:'08:30',v:'fast'},
+              {t:'09:10',v:'fast'},{t:'10:00',v:'fast'},{t:'10:40',v:'fast'},{t:'11:20',v:'fast'},
+              {t:'12:00',v:'fast'},{t:'12:40',v:'fast'},{t:'13:20',v:'fast'},{t:'14:00',v:'fast'},
+              {t:'14:40',v:'fast'},{t:'15:20',v:'fast'},{t:'16:00',v:'fast'},{t:'16:40',v:'fast'},
+              {t:'17:20',v:'fast'},{t:'18:00',v:'fast'},{t:'18:40',v:'fast'},{t:'19:20',v:'fast'},
+              {t:'20:10',v:'fast'},{t:'21:10',v:'fast'},{t:'22:10',v:'fast'}
+            ]
+          }
+        }
+      },
+      {
+        id: 'tw-ysw',
+        operator: 'tsuiwah',
+        operatorName: '翠華船務',
+        etaSupport: false,
+        etaConfig: null,
+        outbound: { origin: '香港仔海濱公園', dest: '榕樹灣 (經北角村)', apiDir: 'outbound' },
+        inbound: { origin: '榕樹灣 (經北角村)', dest: '香港仔海濱公園', apiDir: 'inbound' },
+        durationMin: 35,
+        scheduleBadge: '官方靜態班次 · 無實時 ETA',
+        fares: {
+          mon_sat: { ordinary: { adult: 19.0, conc: 9.5 } },
+          sun_ph:  { ordinary: { adult: 21.0, conc: 10.5 } }
+        },
+        schedules: {
+          outbound: {
+            mon_fri: [
+              {t:'06:00',v:'ordinary',note:'經北角村'},{t:'07:20',v:'ordinary',note:'經北角村'},
+              {t:'08:40',v:'ordinary',note:'經北角村'},{t:'11:15',v:'ordinary',note:'經北角村'},
+              {t:'13:45',v:'ordinary',note:'經北角村'},{t:'15:20',v:'ordinary',note:'經北角村'},
+              {t:'16:30',v:'ordinary',note:'經北角村'},{t:'17:50',v:'ordinary',note:'經北角村'},
+              {t:'19:15',v:'ordinary',note:'經北角村'},{t:'20:35',v:'ordinary',note:'經北角村'},
+              {t:'22:00',v:'ordinary',note:'尾班·經北角村'}
+            ],
+            sat: [
+              {t:'06:00',v:'ordinary',note:'經北角村'},{t:'07:20',v:'ordinary',note:'經北角村'},
+              {t:'08:40',v:'ordinary',note:'經北角村'},{t:'11:15',v:'ordinary',note:'經北角村'},
+              {t:'13:45',v:'ordinary',note:'經北角村'},{t:'15:20',v:'ordinary',note:'經北角村'},
+              {t:'16:30',v:'ordinary',note:'經北角村'},{t:'17:50',v:'ordinary',note:'經北角村'},
+              {t:'19:15',v:'ordinary',note:'經北角村'},{t:'20:35',v:'ordinary',note:'經北角村'},
+              {t:'22:00',v:'ordinary',note:'尾班·經北角村'}
+            ],
+            sun_ph: [
+              {t:'07:20',v:'ordinary',note:'經北角村'},{t:'08:40',v:'ordinary',note:'經北角村'},
+              {t:'11:15',v:'ordinary',note:'經北角村'},{t:'13:45',v:'ordinary',note:'經北角村'},
+              {t:'15:20',v:'ordinary',note:'經北角村'},{t:'16:30',v:'ordinary',note:'經北角村'},
+              {t:'17:50',v:'ordinary',note:'經北角村'},{t:'19:15',v:'ordinary',note:'經北角村'},
+              {t:'20:35',v:'ordinary',note:'經北角村'},{t:'22:00',v:'ordinary',note:'尾班·經北角村'}
+            ]
+          },
+          inbound: {
+            mon_fri: [
+              {t:'06:40',v:'ordinary',note:'經北角村'},{t:'08:05',v:'ordinary',note:'經北角村'},
+              {t:'09:25',v:'ordinary',note:'經北角村'},{t:'11:55',v:'ordinary',note:'經北角村'},
+              {t:'14:30',v:'ordinary',note:'經北角村'},{t:'15:55',v:'ordinary',note:'經北角村'},
+              {t:'17:10',v:'ordinary',note:'經北角村'},{t:'18:35',v:'ordinary',note:'經北角村'},
+              {t:'19:55',v:'ordinary',note:'經北角村'},{t:'21:15',v:'ordinary',note:'經北角村'},
+              {t:'22:30',v:'ordinary',note:'尾班·經北角村'}
+            ],
+            sat: [
+              {t:'06:40',v:'ordinary',note:'經北角村'},{t:'08:05',v:'ordinary',note:'經北角村'},
+              {t:'09:25',v:'ordinary',note:'經北角村'},{t:'11:55',v:'ordinary',note:'經北角村'},
+              {t:'14:30',v:'ordinary',note:'經北角村'},{t:'15:55',v:'ordinary',note:'經北角村'},
+              {t:'17:10',v:'ordinary',note:'經北角村'},{t:'18:35',v:'ordinary',note:'經北角村'},
+              {t:'19:55',v:'ordinary',note:'經北角村'},{t:'21:15',v:'ordinary',note:'經北角村'},
+              {t:'22:30',v:'ordinary',note:'尾班·經北角村'}
+            ],
+            sun_ph: [
+              {t:'08:05',v:'ordinary',note:'經北角村'},{t:'09:25',v:'ordinary',note:'經北角村'},
+              {t:'11:55',v:'ordinary',note:'經北角村'},{t:'14:30',v:'ordinary',note:'經北角村'},
+              {t:'15:55',v:'ordinary',note:'經北角村'},{t:'17:10',v:'ordinary',note:'經北角村'},
+              {t:'18:35',v:'ordinary',note:'經北角村'},{t:'19:55',v:'ordinary',note:'經北角村'},
+              {t:'21:15',v:'ordinary',note:'經北角村'},{t:'22:30',v:'ordinary',note:'尾班·經北角村'}
+            ]
+          }
+        }
+      },
+      {
+        id: 'tw-tm',
+        operator: 'tsuiwah',
+        operatorName: '翠華船務',
+        etaSupport: false,
+        etaConfig: null,
+        outbound: { origin: '馬料水渡輪碼頭', dest: '塔門 (經深涌/荔枝莊)', apiDir: 'outbound' },
+        inbound: { origin: '塔門碼頭', dest: '馬料水渡輪碼頭', apiDir: 'inbound' },
+        durationMin: 80,
+        scheduleBadge: '官方固定班次 · 無實時 ETA',
+        fares: {
+          mon_fri: { ordinary: { adult: 20.0, conc: 20.0 } },
+          sat_sun_ph: { ordinary: { adult: 30.0, conc: 30.0 } }
+        },
+        schedules: {
+          outbound: {
+            mon_fri: [
+              {t:'08:30',v:'ordinary',note:'經深涌、荔枝莊'},
+              {t:'15:00',v:'ordinary',note:'尾班·經深涌、荔枝莊'}
+            ],
+            sat: [
+              {t:'08:30',v:'ordinary',note:'經深涌、荔枝莊'},
+              {t:'12:30',v:'ordinary',note:'週末假日班次'},
+              {t:'15:00',v:'ordinary',note:'尾班·經深涌、荔枝莊'}
+            ],
+            sun_ph: [
+              {t:'08:30',v:'ordinary',note:'經深涌、荔枝莊'},
+              {t:'12:30',v:'ordinary',note:'週末假日班次'},
+              {t:'15:00',v:'ordinary',note:'尾班·經深涌、荔枝莊'}
+            ]
+          },
+          inbound: {
+            mon_fri: [
+              {t:'11:10',v:'ordinary',note:'經荔枝莊、深涌'},
+              {t:'17:30',v:'ordinary',note:'尾班·經荔枝莊、深涌'}
+            ],
+            sat: [
+              {t:'11:10',v:'ordinary',note:'經荔枝莊、深涌'},
+              {t:'13:45',v:'ordinary',note:'週末假日班次'},
+              {t:'17:30',v:'ordinary',note:'尾班·經荔枝莊、深涌'}
+            ],
+            sun_ph: [
+              {t:'11:10',v:'ordinary',note:'經荔枝莊、深涌'},
+              {t:'13:45',v:'ordinary',note:'週末假日班次'},
+              {t:'17:30',v:'ordinary',note:'尾班·經荔枝莊、深涌'}
+            ]
+          }
+        }
+      }
+    ];
+
+    // ==================== 3. 實時 ETA 代理設定（部署時填入你的 Cloudflare Worker 網址） ====================
+    // 範例：const WORKER_API_BASE = "";
+    const WORKER_API_BASE = "https://hkchaseferry.chenqw38.workers.dev";
+
+    // ==================== 4. APP STATE ====================
+    function loadStored(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+    function saveStored(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) { /* ignore storage restrictions */ }
+    }
+
+    const state = {
+      activeTab: 'chaser',
+      operatorFilter: 'all',
+      routeId: loadStored('fc_routeId', 'hkkf-ysw'),
+      direction: loadStored('fc_direction', 'outbound'),
+      dayMode: 'auto',
+      gateBufferMin: loadStored('fc_gateBufferMin', 3),
+      walkMin: loadStored('fc_walkMin', 8),
+      fareType: loadStored('fc_fareType', 'adult'),
+      favorites: loadStored('fc_favorites', ['hkkf-ysw', 'sf-cc']),
+      timeMode: 'live',
+      simTimeMin: 500, // 08:20
+      workerUrl: WORKER_API_BASE,
+      liveEtaCache: {}, // key: `${routeId}_${direction}` -> { status, text, updatedAt }
+      tickTimer: null,
+      etaTimer: null
+    };
+
+    // ==================== 5. TIME & CALCULATION HELPERS ====================
+    function getHKNow() {
+      const now = new Date();
+      const hkStr = now.toLocaleString('en-GB', {
+        timeZone: 'Asia/Hong_Kong',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour12: false
+      });
+      // Format: DD/MM/YYYY, HH:MM:SS
+      const [datePart, timePart] = hkStr.split(', ');
+      const [dd, mm, yyyy] = datePart.split('/');
+      const [hh, min, ss] = timePart.split(':').map(Number);
+      const isoDate = `${yyyy}-${mm}-${dd}`;
+      const dow = new Date(`${isoDate}T12:00:00+08:00`).getDay(); // 0=Sun, 6=Sat
+      return { isoDate, dow, hh, min, ss, totalSec: hh * 3600 + min * 60 + ss };
+    }
+
+    function getEffectiveClock() {
+      const real = getHKNow();
+      if (state.timeMode === 'sim') {
+        const hh = Math.floor(state.simTimeMin / 60);
+        const min = state.simTimeMin % 60;
+        return {
+          isoDate: real.isoDate,
+          dow: real.dow,
+          hh, min, ss: 0,
+          totalSec: hh * 3600 + min * 60,
+          isSim: true
+        };
+      }
+      return { ...real, isSim: false };
+    }
+
+    function resolveDayType(clock) {
+      if (state.dayMode !== 'auto') return state.dayMode;
+      if (clock.dow === 0 || HK_PUBLIC_HOLIDAYS.has(clock.isoDate)) return 'sun_ph';
+      if (clock.dow === 6) return 'sat';
+      return 'mon_fri';
+    }
+
+    function dayTypeLabel(dt) {
+      if (dt === 'sun_ph') return '星期日及公眾假期';
+      if (dt === 'sat') return '星期六';
+      return '平日 (一至五)';
+    }
+
+    function parseHHMMToSec(str) {
+      const [h, m] = str.split(':').map(Number);
+      return h * 3600 + m * 60;
+    }
+
+    function formatDisplayHHMM(str) {
+      const [h, m] = str.split(':').map(Number);
+      const nh = h >= 24 ? h - 24 : h;
+      return `${String(nh).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function formatCountdown(sec) {
+      if (sec <= 0) return '00:00';
+      const hrs = Math.floor(sec / 3600);
+      const mins = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (hrs > 0) {
+        return `${hrs}:${String(mins).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+      return `${String(mins).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function formatSecToClock(totalSec) {
+      const wrapped = ((totalSec % 86400) + 86400) % 86400;
+      const h = Math.floor(wrapped / 3600);
+      const m = Math.floor((wrapped % 3600) / 60);
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function getRouteById(id) {
+      return FERRY_ROUTES.find(r => r.id === id) || FERRY_ROUTES[0];
+    }
+
+    function getFareForDeparture(route, dayType, vesselType) {
+      const f = route.fares;
+      let bucket;
+      if (f.mon_fri && f.sat_sun_ph) {
+        bucket = dayType === 'mon_fri' ? f.mon_fri : f.sat_sun_ph;
+      } else {
+        bucket = dayType === 'sun_ph' ? f.sun_ph : f.mon_sat;
+      }
+      const vObj = bucket[vesselType] || bucket.ordinary || bucket.fast;
+      if (!vObj) return { price: null, deluxe: null };
+      const price = state.fareType === 'adult' ? vObj.adult : vObj.conc;
+      const deluxe = state.fareType === 'adult' ? (vObj.deluxeAdult || null) : (vObj.deluxeConc || null);
+      return { price, deluxe };
+    }
+
+    function computeChaserData(route, clock, dayType) {
+      const list = (route.schedules[state.direction] && route.schedules[state.direction][dayType]) || [];
+      const gateBufSec = state.gateBufferMin * 60;
+      const walkSec = state.walkMin * 60;
+
+      let missedFerry = null;
+      const upcoming = [];
+
+      for (const item of list) {
+        const depSec = parseHHMMToSec(item.t);
+        const diffSec = depSec - clock.totalSec;
+        if (diffSec <= 0) continue; // already departed
+
+        const gateCloseSec = diffSec - gateBufSec;
+        const walkMarginSec = gateCloseSec - walkSec;
+        const entry = {
+          ...item,
+          displayTime: formatDisplayHHMM(item.t),
+          depSec,
+          diffSec,
+          gateCloseSec,
+          walkMarginSec,
+          isTomorrow: false,
+          catchable: walkMarginSec >= 0
+        };
+
+        if (!entry.catchable && upcoming.length === 0) {
+          missedFerry = entry;
+        }
+        upcoming.push(entry);
+      }
+
+      // If all today's ferries departed or missed, add tomorrow's first departures
+      if (upcoming.filter(u => u.catchable).length < 5 && list.length > 0) {
+        for (const item of list.slice(0, 5)) {
+          const depSec = parseHHMMToSec(item.t) + 86400;
+          const diffSec = depSec - clock.totalSec;
+          const gateCloseSec = diffSec - gateBufSec;
+          const walkMarginSec = gateCloseSec - walkSec;
+          upcoming.push({
+            ...item,
+            displayTime: formatDisplayHHMM(item.t),
+            depSec,
+            diffSec,
+            gateCloseSec,
+            walkMarginSec,
+            isTomorrow: true,
+            catchable: true
+          });
+          if (upcoming.length >= 8) break;
+        }
+      }
+
+      const target = upcoming.find(u => u.catchable) || upcoming[0] || null;
+      return { target, missedFerry, upcoming: upcoming.slice(0, 6), allList: list };
+    }
+
+    // ==================== 6. LIVE ETA WORKER FETCH (OPTION B) ====================
+    async function fetchLiveEta(route, showNotice = false) {
+      const key = `${route.id}_${state.direction}`;
+      if (!route.etaSupport || !route.etaConfig) {
+        state.liveEtaCache[key] = {
+          status: 'unsupported',
+          text: `${route.operatorName}官方未提供實時 ETA API，現以靜態船期表計算`
+        };
+        renderAll();
+        return;
+      }
+
+      const base = (state.workerUrl || '').trim().replace(/\/+$/, '');
+      if (!base) {
+        state.liveEtaCache[key] = {
+          status: 'offline',
+          text: '未設定 Cloudflare Worker 網址，正以本地船期表計算（可於「方案 B」分頁設定）'
+        };
+        renderAll();
+        return;
+      }
+
+      if (!base.startsWith('https://')) {
+        state.liveEtaCache[key] = { status: 'error', text: '代理網址必須以 https:// 開頭' };
+        renderAll();
+        return;
+      }
+
+      const dirObj = route[state.direction];
+      let queryUrl = '';
+      if (route.etaConfig.provider === 'hkkf') {
+        queryUrl = `${base}/?provider=hkkf&route=${route.etaConfig.routeId}&dir=${dirObj.apiDir}`;
+      } else if (route.etaConfig.provider === 'sunferry') {
+        queryUrl = `${base}/?provider=sunferry&route=${encodeURIComponent(route.etaConfig.routeCode)}`;
+      }
+
+      state.liveEtaCache[key] = { status: 'loading', text: '正在透過 Cloudflare Worker 查詢實時來船 ETA...' };
+      renderAll();
+
+      try {
+        const res = await fetch(queryUrl, { method: 'GET' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+
+        let summary = '目前海面暫無行駛中航班回報 ETA';
+        if (route.etaConfig.provider === 'hkkf' && Array.isArray(json.data) && json.data.length > 0) {
+          const first = json.data[0];
+          const etaTime = first.ETA ? first.ETA.slice(11, 16) : '--:--';
+          summary = `行駛中航班 (${first.session_time ? first.session_time.slice(0, 5) : '--'} 開) 預計 ${etaTime} 抵站`;
+        } else if (route.etaConfig.provider === 'sunferry') {
+          const arr = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
+          if (arr.length > 0) {
+            const first = arr[0];
+            summary = `實時回報：${first.eta || first.ETA || JSON.stringify(first).slice(0, 40)}`;
+          }
+        }
+
+        const nowHK = getHKNow();
+        const stamp = `${String(nowHK.hh).padStart(2,'0')}:${String(nowHK.min).padStart(2,'0')}:${String(nowHK.ss).padStart(2,'0')}`;
+        state.liveEtaCache[key] = { status: 'live', text: `${summary}（${stamp} 更新）` };
+        if (showNotice) showToast('已透過 Worker 更新實時 ETA');
+      } catch (err) {
+        state.liveEtaCache[key] = {
+          status: 'error',
+          text: '未能連線至 Worker 代理，已自動降級為離線船期計算'
+        };
+        if (showNotice) showToast('連線失敗，已切換回離線船期模式');
+      }
+      renderAll();
+    }
+
+    // ==================== 7. UI RENDERING ====================
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    function renderRouteGrid(clock, dayType) {
+      const grid = document.getElementById('routeGrid');
+      const filtered = FERRY_ROUTES
+        .filter(r => state.operatorFilter === 'all' || r.operator === state.operatorFilter)
+        .sort((a, b) => {
+          const fa = state.favorites.includes(a.id) ? 0 : 1;
+          const fb = state.favorites.includes(b.id) ? 0 : 1;
+          return fa - fb;
+        });
+
+      grid.innerHTML = filtered.map(r => {
+        const active = r.id === state.routeId;
+        const isFav = state.favorites.includes(r.id);
+        const dirInfo = r[state.direction];
+        const chaser = computeChaserData(r, clock, dayType);
+        const nextStr = chaser.target ? chaser.target.displayTime : '--:--';
+        const opColor = r.operator === 'hkkf' ? 'text-emerald-700 bg-emerald-50' :
+                        r.operator === 'sunferry' ? 'text-sky-700 bg-sky-50' : 'text-amber-700 bg-amber-50';
+        return `
+          <button type="button" data-route-id="${r.id}" class="route-card text-left p-3 rounded-xl border transition flex items-center justify-between gap-2 ${active ? 'bg-sky-50/80 border-sky-500 ring-1 ring-sky-500 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${opColor}">${r.operatorName}</span>
+                ${isFav ? '<span class="text-amber-500 text-xs" title="已收藏">★</span>' : ''}
+                ${r.etaSupport ? '<span class="text-[10px] text-slate-400">ETA</span>' : ''}
+              </div>
+              <div class="text-xs sm:text-sm font-bold text-slate-900 mt-1 truncate">${dirInfo.origin} → ${dirInfo.dest}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-[10px] text-slate-400">可趕下班</div>
+              <div class="text-sm font-extrabold tabular-nums ${active ? 'text-sky-700' : 'text-slate-800'}">${nextStr}</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderFareTable(route) {
+      const container = document.getElementById('fareTableContainer');
+      const rows = [];
+      const f = route.fares;
+
+      if (f.mon_fri && f.sat_sun_ph) {
+        rows.push({ label: '星期一至五 (普通船)', adult: f.mon_fri.ordinary.adult, conc: f.mon_fri.ordinary.conc });
+        rows.push({ label: '星期六、日及公眾假期', adult: f.sat_sun_ph.ordinary.adult, conc: f.sat_sun_ph.ordinary.conc });
+      } else {
+        if (f.mon_sat.ordinary) {
+          rows.push({ label: '一至六 · 普通船(普通位)', adult: f.mon_sat.ordinary.adult, conc: f.mon_sat.ordinary.conc });
+          if (f.mon_sat.ordinary.deluxeAdult) {
+            rows.push({ label: '一至六 · 普通船(豪華位)', adult: f.mon_sat.ordinary.deluxeAdult, conc: f.mon_sat.ordinary.deluxeConc });
+          }
+        }
+        if (f.mon_sat.fast) {
+          rows.push({ label: '一至六 · 高速船', adult: f.mon_sat.fast.adult, conc: f.mon_sat.fast.conc });
+        }
+        if (f.sun_ph.ordinary) {
+          rows.push({ label: '紅日 · 普通船(普通位)', adult: f.sun_ph.ordinary.adult, conc: f.sun_ph.ordinary.conc });
+          if (f.sun_ph.ordinary.deluxeAdult) {
+            rows.push({ label: '紅日 · 普通船(豪華位)', adult: f.sun_ph.ordinary.deluxeAdult, conc: f.sun_ph.ordinary.deluxeConc });
+          }
+        }
+        if (f.sun_ph.fast) {
+          rows.push({ label: '紅日 · 高速船', adult: f.sun_ph.fast.adult, conc: f.sun_ph.fast.conc });
+        }
+      }
+
+      container.innerHTML = `
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-500 text-[11px]">
+              <th class="py-1.5 font-semibold">類別</th>
+              <th class="py-1.5 font-semibold text-right">成人</th>
+              <th class="py-1.5 font-semibold text-right">小童/長者</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 tabular-nums">
+            ${rows.map(r => `
+              <tr>
+                <td class="py-2 text-slate-700 font-medium">${r.label}</td>
+                <td class="py-2 text-right font-bold text-slate-900">$${r.adult.toFixed(2)}</td>
+                <td class="py-2 text-right text-slate-600">$${r.conc.toFixed(2)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderAll() {
+      const clock = getEffectiveClock();
+      const dayType = resolveDayType(clock);
+      const route = getRouteById(state.routeId);
+      const dirInfo = route[state.direction];
+      const chaser = computeChaserData(route, clock, dayType);
+
+      // Header clock & day badge
+      document.getElementById('headerClock').textContent =
+        `${String(clock.hh).padStart(2,'0')}:${String(clock.min).padStart(2,'0')}:${String(clock.ss).padStart(2,'0')}${clock.isSim ? ' (模擬)' : ''}`;
+      const isHoliday = HK_PUBLIC_HOLIDAYS.has(clock.isoDate);
+      document.getElementById('headerDayBadge').textContent =
+        `${dayTypeLabel(dayType)}${state.dayMode === 'auto' && isHoliday ? ' · 公眾假期' : ''}`;
+
+
+
+      // Route grid
+      renderRouteGrid(clock, dayType);
+
+      // Hero header
+      document.getElementById('heroOperatorBadge').textContent = route.operatorName;
+      document.getElementById('heroOrigin').textContent = dirInfo.origin;
+      document.getElementById('heroDest').textContent = dirInfo.dest;
+      document.getElementById('heroRouteMeta').textContent = `航程約 ${route.durationMin} 分鐘 · ${route.scheduleBadge}`;
+      document.getElementById('scheduleSourceTag').textContent = route.scheduleBadge;
+
+      // Favorite icon
+      const isFav = state.favorites.includes(route.id);
+      const favIcon = document.getElementById('favIcon');
+      favIcon.setAttribute('fill', isFav ? '#f59e0b' : 'none');
+      favIcon.setAttribute('stroke', isFav ? '#f59e0b' : 'currentColor');
+
+      // ETA status badge + live ETA box (only show panel when Worker proxy is configured)
+      const etaKey = `${route.id}_${state.direction}`;
+      const hasWorker = Boolean((state.workerUrl || '').trim());
+      const livePanel = document.getElementById('liveEtaPanel');
+      const heroEtaBadge = document.getElementById('heroEtaBadge');
+      if (hasWorker && route.etaSupport) {
+        livePanel.classList.remove('hidden');
+        const etaState = state.liveEtaCache[etaKey] || { status: 'loading', text: '正在查詢實時來船 ETA...' };
+        if (etaState.status === 'live') {
+          heroEtaBadge.innerHTML = `<span class="relative w-2 h-2 rounded-full bg-emerald-400 text-emerald-400 live-dot"></span><span class="text-emerald-300">實時 ETA</span>`;
+        } else if (etaState.status === 'error') {
+          heroEtaBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>船期倒數</span>`;
+        } else {
+          heroEtaBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>更新 ETA 中</span>`;
+        }
+        document.getElementById('liveEtaText').textContent = etaState.text;
+      } else {
+        livePanel.classList.add('hidden');
+        heroEtaBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>船期倒數</span>`;
+      }
+
+      // Missed ferry banner
+      const missedBanner = document.getElementById('missedBanner');
+      if (chaser.missedFerry) {
+        missedBanner.classList.remove('hidden');
+        document.getElementById('missedBannerText').textContent =
+          `上一班 ${chaser.missedFerry.displayTime} 預計趕唔切入閘（步行需 ${state.walkMin} 分鐘），已自動鎖定下一班`;
+      } else {
+        missedBanner.classList.add('hidden');
+      }
+
+      // Hero Countdown
+      const target = chaser.target;
+      const statusBadge = document.getElementById('statusBadge');
+      const marginBar = document.getElementById('marginBar');
+
+      if (target) {
+        document.getElementById('gateCountdown').textContent = formatCountdown(target.gateCloseSec);
+        const gateExactClock = formatSecToClock(target.depSec - state.gateBufferMin * 60);
+        document.getElementById('gateExactTime').textContent = `預計 ${gateExactClock} 關閘${target.isTomorrow ? ' (明日)' : ''}`;
+        document.getElementById('targetDepTime').textContent = `${target.displayTime}${target.isTomorrow ? ' 明日' : ''}`;
+
+        const marginMin = Math.floor(target.walkMarginSec / 60);
+        const vesselName = target.v === 'fast' ? '高速船 ⚡' : '普通渡輪';
+        document.getElementById('vesselTag').textContent = target.note ? `${vesselName} · ${target.note}` : vesselName;
+
+        if (target.walkMarginSec >= 300) {
+          statusBadge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+          statusBadge.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span><span>穩陣可上船</span>';
+          document.getElementById('walkMarginText').className = 'text-xs font-semibold text-emerald-300 mt-1 tabular-nums';
+          document.getElementById('walkMarginText').textContent = `步行到達後尚餘 ${marginMin} 分鐘`;
+          marginBar.className = 'h-full rounded-full bg-emerald-400 transition-all duration-500';
+        } else if (target.walkMarginSec >= 0) {
+          statusBadge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-400/40';
+          statusBadge.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span><span>要急步／小跑</span>';
+          document.getElementById('walkMarginText').className = 'text-xs font-semibold text-amber-300 mt-1 tabular-nums';
+          document.getElementById('walkMarginText').textContent = `僅餘 ${marginMin} 分 ${target.walkMarginSec % 60} 秒裕度`;
+          marginBar.className = 'h-full rounded-full bg-amber-400 transition-all duration-500';
+        } else {
+          statusBadge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-rose-500/20 text-rose-300 border border-rose-400/40';
+          statusBadge.innerHTML = '<span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span><span>預計趕唔切</span>';
+          document.getElementById('walkMarginText').className = 'text-xs font-semibold text-rose-300 mt-1 tabular-nums';
+          document.getElementById('walkMarginText').textContent = '請改搭下一班船';
+          marginBar.className = 'h-full rounded-full bg-rose-500 transition-all duration-500';
+        }
+
+        const pct = Math.max(6, Math.min(100, Math.round((target.walkMarginSec / 1800) * 100)));
+        marginBar.style.width = `${pct}%`;
+        document.getElementById('barLeftLabel').textContent = `步行 ${state.walkMin} 分 + 關閘緩衝 ${state.gateBufferMin} 分`;
+        document.getElementById('barRightLabel').textContent = `開船倒數 ${Math.floor(target.diffSec / 60)} 分鐘`;
+
+        // Fare for target
+        const fareObj = getFareForDeparture(route, dayType, target.v);
+        document.getElementById('fareDayLabel').textContent = dayType === 'sun_ph' ? '紅日' : (dayType === 'sat' && route.fares.sat_sun_ph ? '週末' : '平日');
+        document.getElementById('heroFareDisplay').textContent = fareObj.price !== null ? `$${fareObj.price.toFixed(2)}` : '--';
+        const deluxeWrap = document.getElementById('heroDeluxeFareWrap');
+        if (fareObj.deluxe !== null) {
+          deluxeWrap.classList.remove('hidden');
+          document.getElementById('heroDeluxeFare').textContent = `$${fareObj.deluxe.toFixed(2)}`;
+        } else {
+          deluxeWrap.classList.add('hidden');
+        }
+      }
+
+      // Upcoming 5 list
+      const upcomingEl = document.getElementById('upcomingList');
+      upcomingEl.innerHTML = chaser.upcoming.slice(0, 5).map(u => {
+        const fareObj = getFareForDeparture(route, dayType, u.v);
+        const isTarget = target && u.t === target.t && u.isTomorrow === target.isTomorrow;
+        let badge = '';
+        if (!u.catchable) {
+          badge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600">趕唔切</span>';
+        } else if (u.walkMarginSec < 300) {
+          badge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700">急步可趕</span>';
+        } else {
+          badge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">穩陣</span>';
+        }
+        const vTag = u.v === 'fast'
+          ? '<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-100 text-sky-800">高速船</span>'
+          : '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700">普通船</span>';
+        return `
+          <div class="py-3 flex items-center justify-between gap-2 ${isTarget ? 'bg-sky-50/70 -mx-2 px-2 rounded-xl' : ''} ${!u.catchable ? 'opacity-60' : ''}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="text-base font-extrabold tabular-nums text-slate-900 w-14 shrink-0">${u.displayTime}</div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${vTag}
+                ${u.isTomorrow ? '<span class="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">明日</span>' : ''}
+                ${u.note ? `<span class="text-[11px] text-slate-500">${u.note}</span>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <div class="text-right">
+                <div class="text-xs font-bold tabular-nums text-slate-900">${fareObj.price !== null ? `$${fareObj.price.toFixed(2)}` : '--'}</div>
+                <div class="text-[11px] text-slate-500 tabular-nums">${Math.floor(u.diffSec / 60)} 分鐘後</div>
+              </div>
+              ${badge}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Walk & Gate labels
+      document.getElementById('walkValLabel').textContent = `${state.walkMin} 分鐘`;
+      document.getElementById('gateValLabel').textContent = `${state.gateBufferMin} 分鐘`;
+      document.getElementById('totalNeedLabel').textContent = `共需 ${state.walkMin + state.gateBufferMin} 分鐘`;
+
+      // Fare Table
+      renderFareTable(route);
+
+      // Full Timetable Tab
+      document.getElementById('ttTitle').textContent = `${dirInfo.origin} → ${dirInfo.dest} 全日班次（${dayTypeLabel(dayType)}）`;
+      const ttGrid = document.getElementById('ttGrid');
+      ttGrid.innerHTML = chaser.allList.map(item => {
+        const depSec = parseHHMMToSec(item.t);
+        const passed = depSec <= clock.totalSec;
+        const isTarget = target && !target.isTomorrow && item.t === target.t;
+        const disp = formatDisplayHHMM(item.t);
+        return `
+          <div class="p-2.5 rounded-xl border text-center tabular-nums ${isTarget ? 'bg-sky-600 text-white border-sky-600 shadow-sm' : passed ? 'bg-slate-50 text-slate-400 border-slate-100 line-through' : 'bg-white text-slate-800 border-slate-200'}">
+            <div class="text-sm font-extrabold">${disp}</div>
+            <div class="text-[10px] mt-0.5 ${isTarget ? 'text-sky-100' : 'text-slate-500'}">${item.v === 'fast' ? '高速船' : '普通船'}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== 8. EVENT LISTENERS ====================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      ['chaser', 'timetable'].forEach(t => {
+        const viewId = t === 'chaser' ? 'viewChaser' : 'viewTimetable';
+        const btnId = t === 'chaser' ? 'tabBtnChaser' : 'tabBtnTimetable';
+        document.getElementById(viewId).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(btnId);
+        if (t === tab) {
+          btn.classList.add('bg-sky-500', 'text-white');
+          btn.classList.remove('text-slate-300');
+        } else {
+          btn.classList.remove('bg-sky-500', 'text-white');
+          btn.classList.add('text-slate-300');
+        }
+      });
+    }
+
+    document.getElementById('tabBtnChaser').addEventListener('click', () => switchTab('chaser'));
+    document.getElementById('tabBtnTimetable').addEventListener('click', () => switchTab('timetable'));
+
+    // Operator Filter
+    document.getElementById('operatorPills').addEventListener('click', (e) => {
+      const btn = e.target.closest('.op-pill');
+      if (!btn) return;
+      state.operatorFilter = btn.dataset.op;
+      document.querySelectorAll('.op-pill').forEach(b => {
+        const active = b.dataset.op === state.operatorFilter;
+        b.className = `op-pill px-3 py-1.5 rounded-full text-xs font-semibold transition ${active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`;
+      });
+      renderAll();
+    });
+
+    // Route selection (delegated)
+    document.getElementById('routeGrid').addEventListener('click', (e) => {
+      const card = e.target.closest('.route-card');
+      if (!card) return;
+      state.routeId = card.dataset.routeId;
+      saveStored('fc_routeId', state.routeId);
+      renderAll();
+      fetchLiveEta(getRouteById(state.routeId));
+    });
+
+    // Flip direction
+    function flipDirection() {
+      state.direction = state.direction === 'outbound' ? 'inbound' : 'outbound';
+      saveStored('fc_direction', state.direction);
+      renderAll();
+      fetchLiveEta(getRouteById(state.routeId));
+    }
+    document.getElementById('flipDirectionBtn').addEventListener('click', flipDirection);
+    document.getElementById('ttFlipBtn').addEventListener('click', flipDirection);
+
+    // Favorite toggle
+    document.getElementById('favToggleBtn').addEventListener('click', () => {
+      const idx = state.favorites.indexOf(state.routeId);
+      if (idx >= 0) {
+        state.favorites.splice(idx, 1);
+        showToast('已取消收藏此航線');
+      } else {
+        state.favorites.push(state.routeId);
+        showToast('已置頂收藏此航線');
+      }
+      saveStored('fc_favorites', state.favorites);
+      renderAll();
+    });
+
+    // Day mode
+    document.getElementById('dayModeSelect').addEventListener('change', (e) => {
+      state.dayMode = e.target.value;
+      renderAll();
+    });
+
+    // Walk & Gate sliders
+    const walkSlider = document.getElementById('walkSlider');
+    const gateSlider = document.getElementById('gateSlider');
+    walkSlider.value = state.walkMin;
+    gateSlider.value = state.gateBufferMin;
+
+    walkSlider.addEventListener('input', (e) => {
+      state.walkMin = Number(e.target.value);
+      saveStored('fc_walkMin', state.walkMin);
+      renderAll();
+    });
+    gateSlider.addEventListener('input', (e) => {
+      state.gateBufferMin = Number(e.target.value);
+      saveStored('fc_gateBufferMin', state.gateBufferMin);
+      renderAll();
+    });
+
+    document.querySelectorAll('.walk-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.walkMin = Number(btn.dataset.walk);
+        walkSlider.value = state.walkMin;
+        saveStored('fc_walkMin', state.walkMin);
+        renderAll();
+      });
+    });
+
+    // Fare type toggle
+    function setFareType(type) {
+      state.fareType = type;
+      saveStored('fc_fareType', type);
+      document.getElementById('fareAdultBtn').className = `px-2.5 py-1 rounded-lg font-semibold transition ${type === 'adult' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'}`;
+      document.getElementById('fareConcBtn').className = `px-2.5 py-1 rounded-lg font-semibold transition ${type === 'concession' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'}`;
+      renderAll();
+    }
+    document.getElementById('fareAdultBtn').addEventListener('click', () => setFareType('adult'));
+    document.getElementById('fareConcBtn').addEventListener('click', () => setFareType('concession'));
+
+    // Time Simulator
+    function setTimeMode(mode) {
+      state.timeMode = mode;
+      document.getElementById('simControls').classList.toggle('hidden', mode !== 'sim');
+      document.getElementById('liveTimeHint').classList.toggle('hidden', mode === 'sim');
+      document.getElementById('timeLiveBtn').className = `px-2.5 py-1 rounded-md font-semibold transition ${mode === 'live' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+      document.getElementById('timeSimBtn').className = `px-2.5 py-1 rounded-md font-semibold transition ${mode === 'sim' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+      renderAll();
+    }
+    document.getElementById('timeLiveBtn').addEventListener('click', () => setTimeMode('live'));
+    document.getElementById('timeSimBtn').addEventListener('click', () => setTimeMode('sim'));
+
+    const simSlider = document.getElementById('simSlider');
+    simSlider.addEventListener('input', (e) => {
+      state.simTimeMin = Number(e.target.value);
+      const h = Math.floor(state.simTimeMin / 60);
+      const m = state.simTimeMin % 60;
+      document.getElementById('simTimeLabel').textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+      renderAll();
+    });
+    document.querySelectorAll('.sim-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.simTimeMin = Number(btn.dataset.sim);
+        simSlider.value = state.simTimeMin;
+        const h = Math.floor(state.simTimeMin / 60);
+        const m = state.simTimeMin % 60;
+        document.getElementById('simTimeLabel').textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+        renderAll();
+      });
+    });
+
+    // Live ETA Refresh & Worker Config
+    document.getElementById('refreshEtaBtn').addEventListener('click', () => {
+      fetchLiveEta(getRouteById(state.routeId), true);
+    });
+
+    // ==================== 9. INIT ====================
+    setFareType(state.fareType);
+    renderAll();
+    fetchLiveEta(getRouteById(state.routeId));
+
+    clearInterval(state.tickTimer);
+    state.tickTimer = setInterval(renderAll, 1000);
+
+    clearInterval(state.etaTimer);
+    state.etaTimer = setInterval(() => {
+      if (state.workerUrl) fetchLiveEta(getRouteById(state.routeId));
+    }, 45000);
+  </script>
+</body>
+</html>
