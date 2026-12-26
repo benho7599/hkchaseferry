@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>香港離島追船計算計時器</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
     body {
@@ -34,7 +37,7 @@
 <body class="min-h-screen bg-slate-100 text-slate-900">
   <!-- Top Bar -->
   <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md">
-    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+    <div class="max-w-5xl mx-auto px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center shrink-0">
           <svg class="w-5 h-5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -46,21 +49,28 @@
           </svg>
         </div>
         <div class="min-w-0">
-          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">離島追船計時器</h1>
-          <div class="flex items-center gap-2 text-xs text-slate-300">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">離島追船計時器</h1>
+          <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-300 mt-0.5">
             <span id="headerClock" class="tabular-nums font-semibold text-sky-300">--:--:--</span>
             <span>·</span>
-            <span id="headerDayBadge" class="truncate">載入中</span>
+            <span id="headerDayBadge">載入中</span>
           </div>
         </div>
       </div>
 
-      <!-- Navigation Tabs -->
-      <nav class="flex items-center bg-slate-800 p-1 rounded-xl shrink-0" aria-label="主要分頁">
-        <button id="tabBtnChaser" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-sky-500 text-white">追船</button>
-        <button id="tabBtnTimetable" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white">全日班次</button>
-
-      </nav>
+      <!-- Right Controls: Auth + Navigation Tabs -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="authBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-white transition">
+          <svg id="authGoogleIcon" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12z"/>
+          </svg>
+          <span id="authBtnLabel">Google 登入同步</span>
+        </button>
+        <nav class="flex items-center bg-slate-800 p-1 rounded-xl shrink-0" aria-label="主要分頁">
+          <button id="tabBtnChaser" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-sky-500 text-white">追船</button>
+          <button id="tabBtnTimetable" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:text-white">全日班次</button>
+        </nav>
+      </div>
     </div>
   </header>
 
@@ -91,8 +101,21 @@
           </div>
         </div>
 
+        <!-- Favorites Quick-Switch Strip (Direction-aware) -->
+        <div id="favoritesSection" class="pt-1 border-t border-slate-100 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+              <span class="text-amber-500">★</span>
+              <span>常用航線快速切換</span>
+              <span id="cloudSyncBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">雲端已同步</span>
+            </div>
+            <span class="text-[11px] text-slate-400">去程與回程獨立收藏</span>
+          </div>
+          <div id="favoritesBar" class="flex flex-wrap items-center gap-2"></div>
+        </div>
+
         <!-- Route Cards Strip -->
-        <div id="routeGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+        <div id="routeGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1"></div>
       </div>
 
       <!-- Main Grid: Hero Countdown + Controls -->
@@ -115,10 +138,10 @@
                     </svg>
                   </button>
                 </div>
-                <div class="mt-2.5 flex items-center gap-2 text-xl sm:text-2xl font-extrabold tracking-tight">
-                  <span id="heroOrigin" class="truncate">中環 4 號碼頭</span>
+                <div class="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-lg sm:text-2xl font-extrabold tracking-tight leading-snug">
+                  <span id="heroOrigin" class="break-words">中環 4 號碼頭</span>
                   <span class="text-sky-400 shrink-0">→</span>
-                  <span id="heroDest" class="truncate">榕樹灣</span>
+                  <span id="heroDest" class="break-words">榕樹灣</span>
                 </div>
                 <p id="heroRouteMeta" class="text-xs text-slate-400 mt-1">航程約 27 分鐘 · 2026年4月1日起生效票價</p>
               </div>
@@ -131,8 +154,9 @@
             </div>
 
             <!-- Missed Ferry Warning Banner -->
-            <div id="missedBanner" class="hidden mt-4 px-3.5 py-2 rounded-xl bg-rose-500/20 border border-rose-400/30 text-rose-200 text-xs font-medium flex items-center justify-between gap-2">
-              <span id="missedBannerText">上一班 14:30 預計趕唔切入閘，已自動鎖定下一班</span>
+            <div id="missedBanner" class="hidden mt-4 px-3.5 py-2.5 rounded-xl bg-rose-500/20 border border-rose-400/30 text-rose-100 text-xs font-medium flex flex-wrap items-center justify-between gap-2">
+              <span id="missedBannerText" class="leading-relaxed">上一班 14:30 預計趕唔切入閘，已自動鎖定下一班</span>
+              <button id="missedBannerActionBtn" type="button" class="px-2.5 py-1 rounded-lg bg-rose-400/25 hover:bg-rose-400/40 text-white font-bold transition shrink-0">改睇呢班</button>
             </div>
 
             <!-- Status Pill + Giant Countdown -->
@@ -148,12 +172,12 @@
               <div class="mt-4 grid grid-cols-2 gap-4 items-end">
                 <div>
                   <div class="text-xs text-slate-400 font-medium">距離關閘倒數</div>
-                  <div id="gateCountdown" class="text-4xl sm:text-5xl font-black tracking-tight tabular-nums text-white mt-1">--:--</div>
+                  <div id="gateCountdown" class="text-3xl sm:text-5xl font-black tracking-tight tabular-nums text-white mt-1">--:--</div>
                   <div id="gateExactTime" class="text-xs text-slate-400 mt-1 tabular-nums">預計 --:-- 關閘</div>
                 </div>
                 <div class="text-right">
                   <div class="text-xs text-slate-400 font-medium">目標班次開出</div>
-                  <div id="targetDepTime" class="text-3xl sm:text-4xl font-extrabold tabular-nums text-sky-300 mt-1">--:--</div>
+                  <div id="targetDepTime" class="text-2xl sm:text-4xl font-extrabold tabular-nums text-sky-300 mt-1">--:--</div>
                   <div id="walkMarginText" class="text-xs font-semibold text-emerald-300 mt-1 tabular-nums">步行到達尚餘 -- 分鐘</div>
                 </div>
               </div>
@@ -163,20 +187,23 @@
                 <div class="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
                   <div id="marginBar" class="h-full rounded-full bg-emerald-400 transition-all duration-500" style="width: 65%"></div>
                 </div>
-                <div class="flex justify-between text-[11px] text-slate-400 mt-1.5 tabular-nums">
+                <div class="flex flex-wrap justify-between gap-x-3 gap-y-1 text-[11px] text-slate-400 mt-1.5 tabular-nums">
                   <span id="barLeftLabel">步行 -- 分 + 關閘緩衝 -- 分</span>
                   <span id="barRightLabel">總開船倒數 -- 分鐘</span>
                 </div>
               </div>
             </div>
 
-            <!-- Live ETA Box (Option B) -->
-            <div id="liveEtaPanel" class="hidden mt-4 p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="font-bold text-sky-300 shrink-0">實時來船 ETA</span>
-                <span id="liveEtaText" class="text-slate-300 truncate">未設定 Cloudflare Worker，正以靜態船期計算</span>
+            <!-- Live ETA Visual Sailing Board (Auto-refresh every 45s, no manual button) -->
+            <div id="liveEtaPanel" class="hidden mt-4 p-4 rounded-2xl bg-slate-800/80 border border-slate-700/80 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="relative w-2 h-2 rounded-full bg-emerald-400 text-emerald-400 live-dot"></span>
+                  <span class="font-bold text-sky-300">海面行駛中航班 · 實時 ETA</span>
+                </div>
+                <span id="liveEtaUpdated" class="text-[11px] text-slate-400 tabular-nums">每 45 秒自動更新</span>
               </div>
-              <button id="refreshEtaBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold transition shrink-0">立即更新</button>
+              <div id="liveEtaCards" class="space-y-2.5 text-xs text-slate-300"></div>
             </div>
 
             <!-- Bottom Fare Strip -->
@@ -212,21 +239,21 @@
         <div class="lg:col-span-5 space-y-4">
           <!-- Walk & Gate Buffer Card -->
           <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-4">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-sm font-bold text-slate-900">步行與關閘緩衝設定</h2>
-              <span class="text-xs font-semibold text-sky-600 tabular-nums" id="totalNeedLabel">共需 11 分鐘</span>
+              <span class="text-xs font-semibold text-sky-600 tabular-nums" id="totalNeedLabel">共需 2 分鐘</span>
             </div>
 
             <!-- Walk Time -->
             <div class="space-y-2">
               <div class="flex items-center justify-between text-xs">
                 <label for="walkSlider" class="font-semibold text-slate-700">步行到碼頭時間</label>
-                <span id="walkValLabel" class="font-bold text-slate-900 tabular-nums">8 分鐘</span>
+                <span id="walkValLabel" class="font-bold text-slate-900 tabular-nums">0 分鐘</span>
               </div>
-              <input id="walkSlider" type="range" min="0" max="30" value="8" class="w-full accent-sky-600 cursor-pointer" />
+              <input id="walkSlider" type="range" min="0" max="30" value="0" class="w-full accent-sky-600 cursor-pointer" />
               <div class="grid grid-cols-4 gap-1.5 pt-1">
-                <button type="button" data-walk="2" class="walk-preset py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition">碼頭 2分</button>
-                <button type="button" data-walk="6" class="walk-preset py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition">IFC 6分</button>
+                <button type="button" data-walk="0" class="walk-preset py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition">已到 0分</button>
+                <button type="button" data-walk="5" class="walk-preset py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition">附近 5分</button>
                 <button type="button" data-walk="10" class="walk-preset py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition">港鐵 10分</button>
                 <button type="button" data-walk="15" class="walk-preset py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 transition">慢步 15分</button>
               </div>
@@ -236,10 +263,21 @@
             <div class="space-y-2 pt-3 border-t border-slate-100">
               <div class="flex items-center justify-between text-xs">
                 <label for="gateSlider" class="font-semibold text-slate-700">提早關閘緩衝（入閘／拍卡）</label>
-                <span id="gateValLabel" class="font-bold text-slate-900 tabular-nums">3 分鐘</span>
+                <span id="gateValLabel" class="font-bold text-slate-900 tabular-nums">2 分鐘</span>
               </div>
-              <input id="gateSlider" type="range" min="0" max="10" value="3" class="w-full accent-sky-600 cursor-pointer" />
-              <p class="text-[11px] text-slate-500">離島渡輪普遍於開船前 2–3 分鐘關閘，建議至少保留 3 分鐘。</p>
+              <input id="gateSlider" type="range" min="0" max="10" value="2" class="w-full accent-sky-600 cursor-pointer" />
+              <p class="text-[11px] text-slate-500">預設為開船前 2 分鐘關閘，可按碼頭實際情況微調。</p>
+            </div>
+
+            <!-- Auto Skip Missed Toggle -->
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-semibold text-slate-800">趕唔切時自動跳到下一班</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">關閉後可保留顯示即將開出但裕度不足的班次</div>
+              </div>
+              <button id="autoSkipToggle" type="button" role="switch" aria-checked="true" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-sky-600 transition-colors focus:outline-none">
+                <span id="autoSkipKnob" class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition translate-x-5"></span>
+              </button>
             </div>
           </div>
 
@@ -293,6 +331,22 @@
   </main>
 
   <script>
+    // ==================== 0. 外部服務設定區（部署前填入即可） ====================
+    // (A) Cloudflare Worker 實時 ETA 代理網址（留空則依船期自動推算海面進度）
+    // 範例：const WORKER_API_BASE = "https://hk-ferry-eta-proxy.yourname.workers.dev";
+    const WORKER_API_BASE = "https://hkchaseferry.chenqw38.workers.dev";
+
+    // (B) Firebase 雲端同步設定（Google 登入 + Firestore）
+    // 請至 Firebase Console -> 專案設定 -> 您的應用程式 複製 firebaseConfig 貼上
+    const firebaseConfig = {
+      apiKey: "AIzaSyDuatoYXqMtwoLD7SGBxAtm3915KSqoy08",
+      authDomain: "hkchaseferry.firebaseapp.com",
+      projectId: "hkchaseferry",
+      storageBucket: "hkchaseferry.firebasestorage.app",
+      messagingSenderId: "263845892539",
+      appId: "1:263845892539:web:085935af48593e998e749e"
+    };
+
     // ==================== 1. VERIFIED HK PUBLIC HOLIDAYS (2026-2027, GovHK) ====================
     const HK_PUBLIC_HOLIDAYS = new Set([
       // 2026
@@ -520,7 +574,7 @@
         operator: 'sunferry',
         operatorName: '新渡輪',
         etaSupport: true,
-        etaConfig: { provider: 'sunferry', routeCode: 'CC' },
+        etaConfig: { provider: 'sunferry', outboundCode: 'CECC', inboundCode: 'CCCE' },
         outbound: { origin: '中環 5 號碼頭', dest: '長洲', apiDir: 'outbound' },
         inbound: { origin: '長洲', dest: '中環 5 號碼頭', apiDir: 'inbound' },
         durationMin: 40,
@@ -613,7 +667,7 @@
         operator: 'sunferry',
         operatorName: '新渡輪',
         etaSupport: true,
-        etaConfig: { provider: 'sunferry', routeCode: 'MW' },
+        etaConfig: { provider: 'sunferry', outboundCode: 'CEMW', inboundCode: 'MWCE' },
         outbound: { origin: '中環 6 號碼頭', dest: '梅窩', apiDir: 'outbound' },
         inbound: { origin: '梅窩', dest: '中環 6 號碼頭', apiDir: 'inbound' },
         durationMin: 38,
@@ -795,10 +849,6 @@
       }
     ];
 
-    // ==================== 3. 實時 ETA 代理設定（部署時填入你的 Cloudflare Worker 網址） ====================
-    // 範例：const WORKER_API_BASE = "";
-    const WORKER_API_BASE = "https://hkchaseferry.chenqw38.workers.dev";
-
     // ==================== 4. APP STATE ====================
     function loadStored(key, fallback) {
       try {
@@ -820,10 +870,14 @@
       routeId: loadStored('fc_routeId', 'hkkf-ysw'),
       direction: loadStored('fc_direction', 'outbound'),
       dayMode: 'auto',
-      gateBufferMin: loadStored('fc_gateBufferMin', 3),
-      walkMin: loadStored('fc_walkMin', 8),
+      gateBufferMin: loadStored('fc_v2_gateBufferMin', 2),
+      walkMin: loadStored('fc_v2_walkMin', 0),
+      autoSkipMissed: loadStored('fc_v2_autoSkipMissed', true),
       fareType: loadStored('fc_fareType', 'adult'),
-      favorites: loadStored('fc_favorites', ['hkkf-ysw', 'sf-cc']),
+      favorites: loadStored('fc_v3_favorites', ['hkkf-ysw::outbound', 'sf-cc::outbound']),
+      user: null,
+      cloudSynced: false,
+      firebaseReady: false,
       timeMode: 'live',
       simTimeMin: 500, // 08:20
       workerUrl: WORKER_API_BASE,
@@ -831,6 +885,148 @@
       tickTimer: null,
       etaTimer: null
     };
+
+
+    // ==================== 4B. 常用航線鍵值 & FIREBASE 雙軌同步 ====================
+    function makeFavKey(routeId, direction) {
+      return `${routeId}::${direction}`;
+    }
+
+    function parseFavKey(key) {
+      if (!key || typeof key !== 'string') return null;
+      const parts = key.split('::');
+      if (parts.length === 2) return { routeId: parts[0], direction: parts[1] };
+      return { routeId: key, direction: 'outbound' };
+    }
+
+    let fbAuth = null;
+    let fbDb = null;
+    let cloudSaveTimer = null;
+
+    function isFirebaseConfigured() {
+      return Boolean(
+        firebaseConfig &&
+        firebaseConfig.apiKey &&
+        firebaseConfig.projectId &&
+        typeof window.firebase !== 'undefined'
+      );
+    }
+
+    function initFirebase() {
+      if (!isFirebaseConfigured()) return;
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(firebaseConfig);
+        }
+        fbAuth = firebase.auth();
+        fbDb = firebase.firestore();
+        state.firebaseReady = true;
+
+        fbAuth.onAuthStateChanged(async (user) => {
+          state.user = user || null;
+          state.cloudSynced = false;
+          updateAuthUI();
+          if (user) {
+            await pullCloudSettings(user.uid);
+          }
+          renderAll();
+        });
+      } catch (err) {
+        state.firebaseReady = false;
+      }
+    }
+
+    async function pullCloudSettings(uid) {
+      if (!fbDb || !uid) return;
+      try {
+        const docRef = fbDb.collection('users').doc(uid);
+        const snap = await docRef.get();
+        if (snap.exists) {
+          const data = snap.data() || {};
+          if (Array.isArray(data.favorites)) {
+            state.favorites = data.favorites;
+            saveStored('fc_v3_favorites', state.favorites);
+          }
+          if (typeof data.walkMin === 'number') {
+            state.walkMin = data.walkMin;
+            walkSlider.value = state.walkMin;
+            saveStored('fc_v2_walkMin', state.walkMin);
+          }
+          if (typeof data.gateBufferMin === 'number') {
+            state.gateBufferMin = data.gateBufferMin;
+            gateSlider.value = state.gateBufferMin;
+            saveStored('fc_v2_gateBufferMin', state.gateBufferMin);
+          }
+          if (typeof data.autoSkipMissed === 'boolean') {
+            state.autoSkipMissed = data.autoSkipMissed;
+            saveStored('fc_v2_autoSkipMissed', state.autoSkipMissed);
+          }
+          state.cloudSynced = true;
+          showToast('已從雲端同步常用航線與設定');
+        } else {
+          await pushCloudSettingsNow();
+          state.cloudSynced = true;
+          showToast('已將本機常用航線備份至雲端');
+        }
+      } catch (err) {
+        showToast('雲端同步失敗，暫以本機儲存運作');
+      }
+      updateAuthUI();
+      renderAll();
+    }
+
+    async function pushCloudSettingsNow() {
+      if (!fbDb || !state.user) return;
+      try {
+        await fbDb.collection('users').doc(state.user.uid).set({
+          favorites: state.favorites,
+          walkMin: state.walkMin,
+          gateBufferMin: state.gateBufferMin,
+          autoSkipMissed: state.autoSkipMissed,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        state.cloudSynced = true;
+        updateAuthUI();
+      } catch (err) {
+        // fail gracefully; localStorage remains source of truth
+      }
+    }
+
+    function scheduleCloudSync() {
+      if (!fbDb || !state.user) return;
+      clearTimeout(cloudSaveTimer);
+      cloudSaveTimer = setTimeout(pushCloudSettingsNow, 600);
+    }
+
+    function updateAuthUI() {
+      const label = document.getElementById('authBtnLabel');
+      const syncBadge = document.getElementById('cloudSyncBadge');
+      if (state.user) {
+        const shortName = state.user.displayName ? state.user.displayName.split(' ')[0] : '已登入';
+        label.textContent = `${shortName} · 登出`;
+        if (syncBadge) syncBadge.classList.toggle('hidden', !state.cloudSynced);
+      } else {
+        label.textContent = 'Google 登入同步';
+        if (syncBadge) syncBadge.classList.add('hidden');
+      }
+    }
+
+    function toggleFavoriteByKey(routeId, direction) {
+      const key = makeFavKey(routeId, direction);
+      const idx = state.favorites.indexOf(key);
+      const route = getRouteById(routeId);
+      const dirInfo = route[direction];
+      if (idx >= 0) {
+        state.favorites.splice(idx, 1);
+        showToast(`已取消收藏：${dirInfo.origin} → ${dirInfo.dest}`);
+      } else {
+        state.favorites.push(key);
+        showToast(`已收藏：${dirInfo.origin} → ${dirInfo.dest}`);
+      }
+      saveStored('fc_v3_favorites', state.favorites);
+      scheduleCloudSync();
+      renderAll();
+    }
 
     // ==================== 5. TIME & CALCULATION HELPERS ====================
     function getHKNow() {
@@ -980,34 +1176,67 @@
         }
       }
 
-      const target = upcoming.find(u => u.catchable) || upcoming[0] || null;
+      const target = state.autoSkipMissed ? (upcoming.find(u => u.catchable) || upcoming[0] || null) : (upcoming[0] || null);
       return { target, missedFerry, upcoming: upcoming.slice(0, 6), allList: list };
     }
 
-    // ==================== 6. LIVE ETA WORKER FETCH (OPTION B) ====================
-    async function fetchLiveEta(route, showNotice = false) {
+    // ==================== 6. LIVE ETA WORKER FETCH (AUTO EVERY 45s) ====================
+    function estimateSailingFromSchedule(route, clock, dayType) {
+      const list = (route.schedules[state.direction] && route.schedules[state.direction][dayType]) || [];
+      const durSec = (route.durationMin || 30) * 60;
+      const active = [];
+      for (const item of list) {
+        const depSec = parseHHMMToSec(item.t);
+        const elapsed = clock.totalSec - depSec;
+        if (elapsed >= 0 && elapsed < durSec) {
+          const etaSec = depSec + durSec;
+          active.push({
+            dep: formatDisplayHHMM(item.t),
+            eta: formatSecToClock(etaSec),
+            hasGps: false,
+            remark: '',
+            remMin: Math.max(0, Math.round((durSec - elapsed) / 60)),
+            pct: Math.max(8, Math.min(96, Math.round((elapsed / durSec) * 100)))
+          });
+        }
+      }
+      return active.slice(0, 3);
+    }
+
+    function calcEtaRemainingMin(etaHHMM) {
+      if (!etaHHMM || !/^\d{2}:\d{2}$/.test(etaHHMM)) return null;
+      const now = getHKNow();
+      const [eh, em] = etaHHMM.split(':').map(Number);
+      let etaSec = eh * 3600 + em * 60;
+      let diff = etaSec - now.totalSec;
+      if (diff < -43200) diff += 86400; // crossed midnight
+      return Math.max(0, Math.round(diff / 60));
+    }
+
+    function calcVoyageProgress(depHHMM, etaHHMM, fallbackDur) {
+      if (!depHHMM || !etaHHMM || !/^\d{2}:\d{2}$/.test(depHHMM) || !/^\d{2}:\d{2}$/.test(etaHHMM)) return 50;
+      const now = getHKNow();
+      const depSec = parseHHMMToSec(depHHMM);
+      let etaSec = parseHHMMToSec(etaHHMM);
+      if (etaSec < depSec) etaSec += 86400;
+      let curSec = now.totalSec;
+      if (curSec < depSec - 43200) curSec += 86400;
+      const total = Math.max(60, etaSec - depSec || (fallbackDur * 60));
+      const elapsed = curSec - depSec;
+      return Math.max(8, Math.min(96, Math.round((elapsed / total) * 100)));
+    }
+
+    async function fetchLiveEta(route) {
       const key = `${route.id}_${state.direction}`;
       if (!route.etaSupport || !route.etaConfig) {
-        state.liveEtaCache[key] = {
-          status: 'unsupported',
-          text: `${route.operatorName}官方未提供實時 ETA API，現以靜態船期表計算`
-        };
+        state.liveEtaCache[key] = { status: 'unsupported', items: [], updatedAt: '' };
         renderAll();
         return;
       }
 
       const base = (state.workerUrl || '').trim().replace(/\/+$/, '');
-      if (!base) {
-        state.liveEtaCache[key] = {
-          status: 'offline',
-          text: '未設定 Cloudflare Worker 網址，正以本地船期表計算（可於「方案 B」分頁設定）'
-        };
-        renderAll();
-        return;
-      }
-
-      if (!base.startsWith('https://')) {
-        state.liveEtaCache[key] = { status: 'error', text: '代理網址必須以 https:// 開頭' };
+      if (!base || !base.startsWith('https://')) {
+        state.liveEtaCache[key] = { status: 'offline', items: [], updatedAt: '' };
         renderAll();
         return;
       }
@@ -1017,40 +1246,55 @@
       if (route.etaConfig.provider === 'hkkf') {
         queryUrl = `${base}/?provider=hkkf&route=${route.etaConfig.routeId}&dir=${dirObj.apiDir}`;
       } else if (route.etaConfig.provider === 'sunferry') {
-        queryUrl = `${base}/?provider=sunferry&route=${encodeURIComponent(route.etaConfig.routeCode)}`;
+        const sfCode = state.direction === 'outbound'
+          ? (route.etaConfig.outboundCode || route.etaConfig.routeCode)
+          : (route.etaConfig.inboundCode || route.etaConfig.routeCode);
+        queryUrl = `${base}/?provider=sunferry&route=${encodeURIComponent(sfCode)}`;
       }
 
-      state.liveEtaCache[key] = { status: 'loading', text: '正在透過 Cloudflare Worker 查詢實時來船 ETA...' };
-      renderAll();
+      if (!state.liveEtaCache[key]) {
+        state.liveEtaCache[key] = { status: 'loading', items: [], updatedAt: '' };
+        renderAll();
+      }
 
       try {
         const res = await fetch(queryUrl, { method: 'GET' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
+        const items = [];
 
-        let summary = '目前海面暫無行駛中航班回報 ETA';
-        if (route.etaConfig.provider === 'hkkf' && Array.isArray(json.data) && json.data.length > 0) {
-          const first = json.data[0];
-          const etaTime = first.ETA ? first.ETA.slice(11, 16) : '--:--';
-          summary = `行駛中航班 (${first.session_time ? first.session_time.slice(0, 5) : '--'} 開) 預計 ${etaTime} 抵站`;
+        if (route.etaConfig.provider === 'hkkf' && Array.isArray(json.data)) {
+          for (const row of json.data.slice(0, 3)) {
+            const dep = row.session_time ? String(row.session_time).slice(0, 5) : '';
+            const eta = row.ETA ? String(row.ETA).slice(11, 16) : '';
+            if (eta) items.push({ dep, eta, hasGps: false, remark: '' });
+          }
         } else if (route.etaConfig.provider === 'sunferry') {
-          const arr = Array.isArray(json.data) ? json.data : (Array.isArray(json) ? json : []);
-          if (arr.length > 0) {
-            const first = arr[0];
-            summary = `實時回報：${first.eta || first.ETA || JSON.stringify(first).slice(0, 40)}`;
+          const payload = (json && typeof json.data === 'object' && json.data !== null) ? json.data : json;
+          if (Array.isArray(payload)) {
+            for (const row of payload.slice(0, 3)) {
+              const eta = String(row.eta || row.ETA || row.arrival_time || '').slice(0, 5);
+              const dep = String(row.depart_time || row.departure_time || '').slice(0, 5);
+              if (eta) items.push({ dep, eta, hasGps: Boolean(row.lat && row.lng), remark: row.remark || '' });
+            }
+          } else if (payload && typeof payload === 'object') {
+            for (const [depKey, row] of Object.entries(payload)) {
+              if (!row || typeof row !== 'object') continue;
+              const eta = String(row.eta || row.ETA || '').slice(0, 5);
+              const dep = /^\d{2}:\d{2}/.test(depKey) ? depKey.slice(0, 5) : '';
+              if (eta || row.message) {
+                items.push({ dep, eta, hasGps: Boolean(row.lat && row.lng), remark: row.remark || (!eta ? row.message : '') });
+              }
+              if (items.length >= 3) break;
+            }
           }
         }
 
         const nowHK = getHKNow();
-        const stamp = `${String(nowHK.hh).padStart(2,'0')}:${String(nowHK.min).padStart(2,'0')}:${String(nowHK.ss).padStart(2,'0')}`;
-        state.liveEtaCache[key] = { status: 'live', text: `${summary}（${stamp} 更新）` };
-        if (showNotice) showToast('已透過 Worker 更新實時 ETA');
+        const stamp = `${String(nowHK.hh).padStart(2,'0')}:${String(nowHK.min).padStart(2,'0')}`;
+        state.liveEtaCache[key] = { status: 'live', items, updatedAt: stamp };
       } catch (err) {
-        state.liveEtaCache[key] = {
-          status: 'error',
-          text: '未能連線至 Worker 代理，已自動降級為離線船期計算'
-        };
-        if (showNotice) showToast('連線失敗，已切換回離線船期模式');
+        state.liveEtaCache[key] = { status: 'error', items: [], updatedAt: '' };
       }
       renderAll();
     }
@@ -1068,39 +1312,75 @@
       }, 2400);
     }
 
+    function renderFavoritesBar(clock, dayType) {
+      const bar = document.getElementById('favoritesBar');
+      if (!bar) return;
+      if (!state.favorites.length) {
+        bar.innerHTML = '<span class="text-xs text-slate-400">點擊航線旁的 ★ 即可加入常用快速切換（去程與回程分開收藏）</span>';
+        return;
+      }
+
+      bar.innerHTML = state.favorites.map(key => {
+        const parsed = parseFavKey(key);
+        if (!parsed) return '';
+        const route = FERRY_ROUTES.find(r => r.id === parsed.routeId);
+        if (!route || !route[parsed.direction]) return '';
+        const dirInfo = route[parsed.direction];
+        const isCurrent = state.routeId === parsed.routeId && state.direction === parsed.direction;
+        const prevDir = state.direction;
+        state.direction = parsed.direction;
+        const ch = computeChaserData(route, clock, dayType);
+        state.direction = prevDir;
+        const nextStr = ch.target ? ch.target.displayTime : '--:--';
+        return `
+          <button type="button" data-fav-route="${parsed.routeId}" data-fav-dir="${parsed.direction}" class="fav-chip inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${isCurrent ? 'bg-amber-500 text-white border-amber-500 shadow-sm' : 'bg-amber-50/70 text-slate-800 border-amber-200 hover:bg-amber-100'}">
+            <span class="${isCurrent ? 'text-white' : 'text-amber-500'}">★</span>
+            <span>${dirInfo.origin.split(' ')[0]} → ${dirInfo.dest.split(' ')[0]}</span>
+            <span class="tabular-nums text-[11px] px-1.5 py-0.5 rounded-md ${isCurrent ? 'bg-white/20 text-white' : 'bg-white text-slate-700'}">${nextStr}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
     function renderRouteGrid(clock, dayType) {
+      renderFavoritesBar(clock, dayType);
       const grid = document.getElementById('routeGrid');
       const filtered = FERRY_ROUTES
         .filter(r => state.operatorFilter === 'all' || r.operator === state.operatorFilter)
         .sort((a, b) => {
-          const fa = state.favorites.includes(a.id) ? 0 : 1;
-          const fb = state.favorites.includes(b.id) ? 0 : 1;
+          const fa = state.favorites.includes(makeFavKey(a.id, state.direction)) ? 0 : 1;
+          const fb = state.favorites.includes(makeFavKey(b.id, state.direction)) ? 0 : 1;
           return fa - fb;
         });
 
       grid.innerHTML = filtered.map(r => {
         const active = r.id === state.routeId;
-        const isFav = state.favorites.includes(r.id);
+        const favKey = makeFavKey(r.id, state.direction);
+        const isFav = state.favorites.includes(favKey);
         const dirInfo = r[state.direction];
         const chaser = computeChaserData(r, clock, dayType);
         const nextStr = chaser.target ? chaser.target.displayTime : '--:--';
         const opColor = r.operator === 'hkkf' ? 'text-emerald-700 bg-emerald-50' :
                         r.operator === 'sunferry' ? 'text-sky-700 bg-sky-50' : 'text-amber-700 bg-amber-50';
         return `
-          <button type="button" data-route-id="${r.id}" class="route-card text-left p-3 rounded-xl border transition flex items-center justify-between gap-2 ${active ? 'bg-sky-50/80 border-sky-500 ring-1 ring-sky-500 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'}">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${opColor}">${r.operatorName}</span>
-                ${isFav ? '<span class="text-amber-500 text-xs" title="已收藏">★</span>' : ''}
-                ${r.etaSupport ? '<span class="text-[10px] text-slate-400">ETA</span>' : ''}
+          <div class="route-card-wrap rounded-xl border transition flex items-stretch justify-between ${active ? 'bg-sky-50/80 border-sky-500 ring-1 ring-sky-500 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50'}">
+            <button type="button" data-route-id="${r.id}" class="route-card flex-1 text-left p-3 flex items-center justify-between gap-2 min-w-0">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${opColor}">${r.operatorName}</span>
+                  ${r.etaSupport ? '<span class="text-[10px] text-slate-400">ETA</span>' : ''}
+                </div>
+                <div class="text-xs sm:text-sm font-bold text-slate-900 mt-1 leading-snug break-words">${dirInfo.origin} → ${dirInfo.dest}</div>
               </div>
-              <div class="text-xs sm:text-sm font-bold text-slate-900 mt-1 truncate">${dirInfo.origin} → ${dirInfo.dest}</div>
-            </div>
-            <div class="text-right shrink-0">
-              <div class="text-[10px] text-slate-400">可趕下班</div>
-              <div class="text-sm font-extrabold tabular-nums ${active ? 'text-sky-700' : 'text-slate-800'}">${nextStr}</div>
-            </div>
-          </button>
+              <div class="text-right shrink-0">
+                <div class="text-[10px] text-slate-400">可趕下班</div>
+                <div class="text-sm font-extrabold tabular-nums ${active ? 'text-sky-700' : 'text-slate-800'}">${nextStr}</div>
+              </div>
+            </button>
+            <button type="button" data-star-route="${r.id}" class="route-star-btn px-2.5 flex items-center justify-center border-l border-slate-100 hover:bg-amber-50/80 rounded-r-xl transition shrink-0" title="${isFav ? '取消收藏此方向' : '收藏此方向航線'}" aria-label="${isFav ? '取消收藏' : '收藏航線'}">
+              <span class="text-base leading-none ${isFav ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'}">${isFav ? '★' : '☆'}</span>
+            </button>
+          </div>
         `;
       }).join('');
     }
@@ -1183,40 +1463,102 @@
       document.getElementById('scheduleSourceTag').textContent = route.scheduleBadge;
 
       // Favorite icon
-      const isFav = state.favorites.includes(route.id);
+      const isFav = state.favorites.includes(makeFavKey(route.id, state.direction));
       const favIcon = document.getElementById('favIcon');
       favIcon.setAttribute('fill', isFav ? '#f59e0b' : 'none');
       favIcon.setAttribute('stroke', isFav ? '#f59e0b' : 'currentColor');
 
-      // ETA status badge + live ETA box (only show panel when Worker proxy is configured)
+      // ETA status badge + rich visual sailing board (auto-refreshed, zero manual button)
       const etaKey = `${route.id}_${state.direction}`;
       const hasWorker = Boolean((state.workerUrl || '').trim());
       const livePanel = document.getElementById('liveEtaPanel');
       const heroEtaBadge = document.getElementById('heroEtaBadge');
-      if (hasWorker && route.etaSupport) {
+      const liveCards = document.getElementById('liveEtaCards');
+      const liveUpdated = document.getElementById('liveEtaUpdated');
+
+      if (route.etaSupport) {
         livePanel.classList.remove('hidden');
-        const etaState = state.liveEtaCache[etaKey] || { status: 'loading', text: '正在查詢實時來船 ETA...' };
-        if (etaState.status === 'live') {
+        const etaState = state.liveEtaCache[etaKey] || { status: hasWorker ? 'loading' : 'estimated', items: [], updatedAt: '' };
+        const useLive = hasWorker && etaState.status === 'live';
+
+        let displayItems = [];
+        if (useLive) {
           heroEtaBadge.innerHTML = `<span class="relative w-2 h-2 rounded-full bg-emerald-400 text-emerald-400 live-dot"></span><span class="text-emerald-300">實時 ETA</span>`;
-        } else if (etaState.status === 'error') {
-          heroEtaBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span><span>船期倒數</span>`;
+          liveUpdated.textContent = etaState.updatedAt ? `${etaState.updatedAt} 自動同步` : '每 45 秒自動同步';
+          displayItems = (etaState.items || []).map(item => ({
+            ...item,
+            remMin: calcEtaRemainingMin(item.eta),
+            pct: calcVoyageProgress(item.dep, item.eta, route.durationMin)
+          }));
+        } else if (hasWorker && etaState.status === 'loading') {
+          heroEtaBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>同步 ETA 中</span>`;
+          liveUpdated.textContent = '同步中...';
+          displayItems = estimateSailingFromSchedule(route, clock, dayType);
         } else {
-          heroEtaBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>更新 ETA 中</span>`;
+          heroEtaBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>船期推算 ETA</span>`;
+          liveUpdated.textContent = hasWorker ? '暫以船期推算 · 自動重試中' : '依船期自動推算海面進度';
+          displayItems = estimateSailingFromSchedule(route, clock, dayType);
         }
-        document.getElementById('liveEtaText').textContent = etaState.text;
+
+        if (displayItems.length > 0) {
+          liveCards.innerHTML = displayItems.map(item => {
+            const remLabel = item.remMin === null || item.remMin === undefined ? '' : (item.remMin <= 1 ? '即將泊岸' : `約 ${item.remMin} 分鐘到岸`);
+            return `
+              <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-700/70 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    ${item.dep ? `<span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 font-bold tabular-nums">${item.dep} 開出</span>` : '<span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 font-bold">行駛中</span>'}
+                    ${item.hasGps ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] font-semibold">GPS 定位</span>' : ''}
+                  </div>
+                  <div class="text-right tabular-nums">
+                    <span class="text-sm font-extrabold text-emerald-300">預計 ${item.eta || '--:--'} 抵站</span>
+                    ${remLabel ? `<span class="ml-1.5 text-[11px] text-slate-400">(${remLabel})</span>` : ''}
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                  <span class="shrink-0">${dirInfo.origin.split(' ')[0]}</span>
+                  <div class="flex-1 h-1.5 rounded-full bg-slate-700 relative overflow-hidden">
+                    <div class="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-500" style="width:${item.pct}%"></div>
+                  </div>
+                  <span class="shrink-0">${dirInfo.dest.split(' ')[0]}</span>
+                </div>
+                ${item.remark ? `<div class="text-[11px] text-amber-300 leading-relaxed">${item.remark}</div>` : ''}
+              </div>
+            `;
+          }).join('');
+        } else {
+          liveCards.innerHTML = `<div class="text-xs text-slate-400 leading-relaxed">目前海面暫無行駛中航班，下一班將於 <span class="text-sky-300 font-bold tabular-nums">${chaser.target ? chaser.target.displayTime : '--:--'}</span> 開出。</div>`;
+        }
       } else {
         livePanel.classList.add('hidden');
-        heroEtaBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>船期倒數</span>`;
+        heroEtaBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-500"></span><span>純船期倒數</span>`;
       }
 
-      // Missed ferry banner
+      // Missed ferry banner (supports switching freely between auto-skip and viewing tight ferry)
       const missedBanner = document.getElementById('missedBanner');
-      if (chaser.missedFerry) {
+      const missedText = document.getElementById('missedBannerText');
+      const missedBtn = document.getElementById('missedBannerActionBtn');
+      const nextCatchable = chaser.upcoming.find(u => u.catchable);
+
+      if (chaser.missedFerry && state.autoSkipMissed) {
         missedBanner.classList.remove('hidden');
-        document.getElementById('missedBannerText').textContent =
-          `上一班 ${chaser.missedFerry.displayTime} 預計趕唔切入閘（步行需 ${state.walkMin} 分鐘），已自動鎖定下一班`;
+        missedText.textContent = `上一班 ${chaser.missedFerry.displayTime} 預計趕唔切（步行 ${state.walkMin} 分＋緩衝 ${state.gateBufferMin} 分），已自動跳至下一班`;
+        missedBtn.textContent = '改睇呢班';
+      } else if (chaser.target && !chaser.target.catchable && !state.autoSkipMissed && nextCatchable) {
+        missedBanner.classList.remove('hidden');
+        missedText.textContent = `現正顯示即將關閘的 ${chaser.target.displayTime} 班次（裕度不足）`;
+        missedBtn.textContent = `跳去 ${nextCatchable.displayTime}`;
       } else {
         missedBanner.classList.add('hidden');
+      }
+
+      // Sync auto-skip toggle visual
+      const toggleBtn = document.getElementById('autoSkipToggle');
+      const toggleKnob = document.getElementById('autoSkipKnob');
+      if (toggleBtn && toggleKnob) {
+        toggleBtn.setAttribute('aria-checked', String(state.autoSkipMissed));
+        toggleBtn.className = `relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none ${state.autoSkipMissed ? 'bg-sky-600' : 'bg-slate-300'}`;
+        toggleKnob.className = `pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${state.autoSkipMissed ? 'translate-x-5' : 'translate-x-0'}`;
       }
 
       // Hero Countdown
@@ -1289,7 +1631,7 @@
           ? '<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-100 text-sky-800">高速船</span>'
           : '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700">普通船</span>';
         return `
-          <div class="py-3 flex items-center justify-between gap-2 ${isTarget ? 'bg-sky-50/70 -mx-2 px-2 rounded-xl' : ''} ${!u.catchable ? 'opacity-60' : ''}">
+          <div class="py-3 flex flex-wrap items-center justify-between gap-2 ${isTarget ? 'bg-sky-50/70 -mx-2 px-2 rounded-xl' : ''} ${!u.catchable ? 'opacity-65' : ''}">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="text-base font-extrabold tabular-nums text-slate-900 w-14 shrink-0">${u.displayTime}</div>
               <div class="flex items-center gap-1.5 flex-wrap">
@@ -1367,8 +1709,25 @@
       renderAll();
     });
 
-    // Route selection (delegated)
+    // Favorites quick-switch bar (delegated: switches route + exact direction)
+    document.getElementById('favoritesBar').addEventListener('click', (e) => {
+      const chip = e.target.closest('.fav-chip');
+      if (!chip) return;
+      state.routeId = chip.dataset.favRoute;
+      state.direction = chip.dataset.favDir;
+      saveStored('fc_routeId', state.routeId);
+      saveStored('fc_direction', state.direction);
+      renderAll();
+      fetchLiveEta(getRouteById(state.routeId));
+    });
+
+    // Route selection & Star button (delegated)
     document.getElementById('routeGrid').addEventListener('click', (e) => {
+      const starBtn = e.target.closest('.route-star-btn');
+      if (starBtn) {
+        toggleFavoriteByKey(starBtn.dataset.starRoute, state.direction);
+        return;
+      }
       const card = e.target.closest('.route-card');
       if (!card) return;
       state.routeId = card.dataset.routeId;
@@ -1387,18 +1746,32 @@
     document.getElementById('flipDirectionBtn').addEventListener('click', flipDirection);
     document.getElementById('ttFlipBtn').addEventListener('click', flipDirection);
 
-    // Favorite toggle
+    // Hero Favorite toggle (direction-aware)
     document.getElementById('favToggleBtn').addEventListener('click', () => {
-      const idx = state.favorites.indexOf(state.routeId);
-      if (idx >= 0) {
-        state.favorites.splice(idx, 1);
-        showToast('已取消收藏此航線');
-      } else {
-        state.favorites.push(state.routeId);
-        showToast('已置頂收藏此航線');
+      toggleFavoriteByKey(state.routeId, state.direction);
+    });
+
+    // Google Sign-In / Sign-Out button (Firebase Auth)
+    document.getElementById('authBtn').addEventListener('click', async () => {
+      if (!state.firebaseReady || !fbAuth) {
+        showToast('請先在程式碼頂部 firebaseConfig 填入你的 Firebase 設定以啟用雲端同步');
+        return;
       }
-      saveStored('fc_favorites', state.favorites);
-      renderAll();
+      if (state.user) {
+        try {
+          await fbAuth.signOut();
+          showToast('已登出，將改回本機儲存');
+        } catch (err) {
+          showToast('登出失敗，請稍後再試');
+        }
+      } else {
+        try {
+          const provider = new firebase.auth.GoogleAuthProvider();
+          await fbAuth.signInWithPopup(provider);
+        } catch (err) {
+          showToast('Google 登入未完成或已取消');
+        }
+      }
     });
 
     // Day mode
@@ -1415,12 +1788,14 @@
 
     walkSlider.addEventListener('input', (e) => {
       state.walkMin = Number(e.target.value);
-      saveStored('fc_walkMin', state.walkMin);
+      saveStored('fc_v2_walkMin', state.walkMin);
+      scheduleCloudSync();
       renderAll();
     });
     gateSlider.addEventListener('input', (e) => {
       state.gateBufferMin = Number(e.target.value);
-      saveStored('fc_gateBufferMin', state.gateBufferMin);
+      saveStored('fc_v2_gateBufferMin', state.gateBufferMin);
+      scheduleCloudSync();
       renderAll();
     });
 
@@ -1428,7 +1803,7 @@
       btn.addEventListener('click', () => {
         state.walkMin = Number(btn.dataset.walk);
         walkSlider.value = state.walkMin;
-        saveStored('fc_walkMin', state.walkMin);
+        saveStored('fc_v2_walkMin', state.walkMin);
         renderAll();
       });
     });
@@ -1475,12 +1850,18 @@
       });
     });
 
-    // Live ETA Refresh & Worker Config
-    document.getElementById('refreshEtaBtn').addEventListener('click', () => {
-      fetchLiveEta(getRouteById(state.routeId), true);
-    });
+    // Auto-skip missed ferry toggle & banner quick switch
+    function toggleAutoSkip() {
+      state.autoSkipMissed = !state.autoSkipMissed;
+      saveStored('fc_v2_autoSkipMissed', state.autoSkipMissed);
+      scheduleCloudSync();
+      renderAll();
+    }
+    document.getElementById('autoSkipToggle').addEventListener('click', toggleAutoSkip);
+    document.getElementById('missedBannerActionBtn').addEventListener('click', toggleAutoSkip);
 
     // ==================== 9. INIT ====================
+    initFirebase();
     setFareType(state.fareType);
     renderAll();
     fetchLiveEta(getRouteById(state.routeId));
